@@ -189,8 +189,10 @@ const SuspendedPage: React.FC<{ reason: 'disabled' | 'expired' }> = ({ reason })
       </a>
 
       {/* Secondary link */}
+      {/* Antes apuntaba a https://connexoapp.com (sin www), que no resuelve: error de conexión. */}
       <a
-        href="https://connexoapp.com"
+        href={`https://wa.me/584226469177?text=${encodeURIComponent('¡Hola Connexo! Quiero conocer los planes disponibles.')}`}
+        target="_blank" rel="noopener noreferrer"
         style={{
           display: 'inline-flex', alignItems: 'center', gap: '6px',
           padding: '12px 28px', borderRadius: '100px',
@@ -352,6 +354,7 @@ const PublicProfile: React.FC = () => {
       setIsLoading(true);
       setLoadError(false);
       setSuggestions([]);
+      setSuspended(null); // si no se limpia, el aviso de un perfil inactivo se quedaría pegado en el siguiente
       setAdminDraft(false);
       let esBorrador = false; // inactivo, visto por un administrador de plataforma
       let foundUserId = null; // Variable para guardar el ID
@@ -515,11 +518,14 @@ const PublicProfile: React.FC = () => {
     if (!adminDraft) return;
     const aviso = document.createElement('div');
     aviso.setAttribute('data-testid', 'admin-draft-banner');
-    aviso.textContent = 'BORRADOR · inactivo · solo lo ves tú como administrador';
+    // Lo ves porque eres administrador. El texto lo dice sin rodeos: si no, se prueba el enlace en
+    // el navegador propio, abre, y parece que funciona para todos.
+    aviso.textContent = 'INACTIVO · tus clientes NO ven este perfil. Solo tú, por ser administrador.';
     Object.assign(aviso.style, {
       position: 'fixed', bottom: '14px', left: '50%', transform: 'translateX(-50%)', zIndex: '99999',
-      padding: '8px 14px', borderRadius: '999px', background: 'rgba(245,158,11,0.95)', color: '#1a0d00',
-      font: '800 11px/1 system-ui, sans-serif', letterSpacing: '0.06em', whiteSpace: 'nowrap',
+      width: 'max-content', maxWidth: 'calc(100vw - 24px)', textAlign: 'center',
+      padding: '10px 16px', borderRadius: '16px', background: 'rgba(245,158,11,0.97)', color: '#1a0d00',
+      font: '800 12px/1.35 system-ui, sans-serif', letterSpacing: '0.02em',
       boxShadow: '0 6px 24px rgba(0,0,0,0.45)', pointerEvents: 'none',
     });
     document.body.appendChild(aviso);
@@ -1301,6 +1307,29 @@ const PublicProfile: React.FC = () => {
     );
   }
 
+  // ⚠️ ESTA GUARDA VA ANTES QUE LAS DE «NO PUDIMOS CARGAR» Y «NO ENCONTRADO». NO LA MUEVAS.
+  // Un perfil inactivo o con la prueba vencida SÍ existe, pero a propósito nunca se guarda en
+  // `profile` (no se muestran sus datos). Cuando esta comprobación estaba más abajo, la guarda
+  // `!profile` la atrapaba antes y todo perfil inactivo decía «Perfil no encontrado» al visitante,
+  // mientras el administrador (que sí lo ve) creía que el enlace funcionaba.
+  if (suspended) {
+    return (
+      <>
+        {currentUser && (
+          <div className="fixed top-4 left-4 z-[999]">
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="bg-orange-500 text-white px-3 py-1 rounded-full text-sm flex items-center space-x-1"
+            >
+              <span>← Dashboard</span>
+            </button>
+          </div>
+        )}
+        <SuspendedPage reason={suspended} />
+      </>
+    );
+  }
+
   // La consulta falló (sin conexión, servidor ocupado…): no es que el perfil no exista.
   if (!profile && loadError) {
     return (
@@ -1355,10 +1384,6 @@ const PublicProfile: React.FC = () => {
         </div>
       </div>
     );
-  }
-  // Perfil suspendido — mostrar página elegante
-  if (suspended) {
-    return <SuspendedPage reason={suspended} />;
   }
 
   console.log('PublicProfile - PASSED ALL GUARDS - Rendering main content now...');

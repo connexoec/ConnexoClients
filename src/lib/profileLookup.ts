@@ -87,6 +87,24 @@ export async function usernameTaken(
 export const profilePath = (username: string): string =>
   '/' + String(username ?? '').split('/').map(encodeURIComponent).join('/');
 
+/**
+ * Ruta del perfil a partir de un QR que NO trae `http(s)://`: «www.connexoapp.com/juniordev»,
+ * «connexoapp.com/juniordev», «/juniordev» o solo «juniordev».
+ * `null` si el contenido no es una dirección de perfil (wifi, tarjeta de contacto, texto suelto).
+ */
+export const profilePathFromScan = (raw: string, host = ''): string | null => {
+  let s = String(raw ?? '').trim();
+  if (host && s.toLowerCase().startsWith(host.toLowerCase())) s = s.slice(host.length);
+  s = s
+    .replace(/^(www\.)?connexoapp\.com(?=\/|$)/i, '')
+    .replace(/^\/+/, '')
+    .replace(/^p\//, '')
+    .split(/[?#]/)[0]
+    .replace(/\/+$/, '');
+  if (!s || /[\r\n:;]/.test(s) || RESERVED_USERNAMES.has(s.toLowerCase())) return null;
+  return profilePath(s);
+};
+
 // ─── Búsqueda ─────────────────────────────────────────────────────────────────
 
 // Letras que pueden venir con tilde/diéresis/virgulilla en la base: en el patrón

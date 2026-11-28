@@ -4,6 +4,7 @@ import { Button, Notification, Card, Input, Badge, KPICard } from '../components
 import { QRScannerModal } from '../components/QRScannerModal';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { NotificationCenter } from '../components/NotificationCenter';
+import { profilePathFromScan } from '../src/lib/profileLookup';
 // Pestañas cargadas bajo demanda: solo se descarga el chunk de la pestaña activa
 const LinksTab = React.lazy(() => import('../components/tabs/LinksTab').then(m => ({ default: m.LinksTab })));
 const AppearanceTab = React.lazy(() => import('../components/tabs/AppearanceTab').then(m => ({ default: m.AppearanceTab })));
@@ -841,10 +842,13 @@ const AdminDashboard: React.FC<{ user: any }> = ({ user }) => {
         }
 
         try {
-            const cleaned = rawData.replace(/^https?:\/\//i, '').replace(window.location.host, '').replace(/^\//, '');
-            const slug = cleaned.replace(/^p\//, '') || rawData;
-            const url = `${window.location.origin}/p/${slug}`;
-            window.open(url, '_blank');
+            // Antes se abría `/p/<algo>`, una ruta que la app no tiene: «Perfil no encontrado» siempre.
+            const path = profilePathFromScan(rawData, window.location.host);
+            if (!path) {
+                showNotification(t('notification_qr_error'), 'error');
+                return;
+            }
+            window.open(`${window.location.origin}${path}`, '_blank');
         } catch (error) {
             console.error('Error processing QR data:', error);
             showNotification(t('notification_qr_error'), 'error');
