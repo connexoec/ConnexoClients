@@ -1003,7 +1003,7 @@ export const ProfileGastroTemplate: React.FC<ProfileGastroTemplateProps> = ({
       {successOrder && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm"
              onClick={() => setSuccessOrder(null)}>
-          <div className="bg-[#0f0702] border-2 border-green-500/30 w-full max-w-md rounded-2xl shadow-2xl relative p-6 flex flex-col items-center text-center"
+          <div className="bg-[#0f0702] border-2 border-green-500/30 w-full max-w-md max-h-full overflow-y-auto rounded-2xl shadow-2xl relative p-6 flex flex-col items-center text-center [&>*]:shrink-0"
                onClick={(e) => e.stopPropagation()}>
 
             <div className="w-14 h-14 rounded-full bg-green-500/10 flex items-center justify-center text-green-400 mb-4 border border-green-500/20">
@@ -1272,7 +1272,7 @@ const OrderTracker: React.FC<{
 
   return (
     <div className="fixed inset-0 z-[118] flex items-end sm:items-center justify-center p-4 bg-black/85 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-full max-w-sm bg-[#0f0702] rounded-2xl border border-[#ff6b35]/30 shadow-2xl p-6 relative"
+      <div className="w-full max-w-sm bg-[#0f0702] rounded-2xl border border-[#ff6b35]/30 shadow-2xl p-6 relative max-h-full overflow-y-auto"
            onClick={(e) => e.stopPropagation()} style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
         <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition"><FaTimes size={16} /></button>
         <h3 className="text-base font-black text-white flex items-center gap-2 mb-4"><FaClock className="text-[#ff6b35]" /> Estado de tu pedido o reserva</h3>
