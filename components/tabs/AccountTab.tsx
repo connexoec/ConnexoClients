@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Card, Button, Input } from '../ui';
-import { supabase } from '../../src/lib/supabase';
+import { supabase, checkPassword } from '../../src/lib/supabase';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { slugifyUsernameLive, normalizeUsername, usernameProblem, usernameTaken, profilePath, shareSlugFor } from '../../src/lib/profileLookup';
 
@@ -181,9 +181,15 @@ export const AccountTab: React.FC<AccountTabProps> = ({
         setIsUpdatingPassword(true);
 
         try {
+            const check = await checkPassword(user.email, current);
+            if (check !== 'ok') {
+                showNotification(t(check === 'wrong' ? 'account_password_current_wrong' : 'account_password_update_error'), 'error');
+                return;
+            }
+
             const { error } = await supabase.auth.updateUser({ password: newPassword });
             if (error) throw error;
-            
+
             setPasswords({ current: '', new: '', confirm: '' });
             showNotification(t('account_password_updated_success'), 'success');
 

@@ -3,9 +3,10 @@ import { Button, Input, Card } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageContext';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { supabase } from '../src/lib/supabase';
+import { authLinkFailed } from '../src/lib/passwordRecovery';
 
 const Auth: React.FC = () => {
-  const [mode, setMode] = useState<'login' | 'reset'>('login');
+  const [mode, setMode] = useState<'login' | 'reset'>(authLinkFailed ? 'reset' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
@@ -108,7 +109,7 @@ const Auth: React.FC = () => {
     setErrors({});
     setIsLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth` });
       if (error) throw error;
       setResetMessage(t('auth_reset_success_message'));
     } catch (error: any) {
@@ -155,6 +156,12 @@ const Auth: React.FC = () => {
                 </>
             )}
           
+          {mode === 'reset' && authLinkFailed && !resetMessage && (
+            <p className="mb-4 text-center text-sm p-3 bg-amber-900/40 border border-amber-500/60 rounded-lg" role="alert">
+              {t('reset_link_expired')}
+            </p>
+          )}
+
           {resetMessage ? (
             <div className="text-center p-4 bg-green-900/50 border border-green-500 rounded-lg">
                 <p>{resetMessage}</p>

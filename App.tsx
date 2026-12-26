@@ -3,12 +3,14 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { supabase } from './src/lib/supabase';
+import { useRecoveryUserId, useRecoverySettling, finishPasswordRecovery } from './src/lib/passwordRecovery';
 
 // Code-splitting por ruta: cada página se descarga solo cuando se visita
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const Auth = lazy(() => import('./pages/Auth'));
 const SuperAdmin = lazy(() => import('./pages/SuperAdmin'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 
 const PageSpinner = () => (
   <div className="flex items-center justify-center min-h-screen bg-[var(--background-dark)]">
@@ -39,6 +41,8 @@ const haySesionGuardada = (): boolean => {
 function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [session, setSession] = useState<any>(null);
+  const recoveryUserId = useRecoveryUserId();
+  const recoverySettling = useRecoverySettling();
 
   useEffect(() => {
     let vivo = true;
@@ -95,13 +99,27 @@ function App() {
     return () => { vivo = false; clearTimeout(timeout); subscription.unsubscribe(); };
   }, []);
 
-  if (isLoading) {
+  if (isLoading || recoverySettling) {
     return <PageSpinner />;
   }
 
   const user = session?.user || null;
   const userEmail = user?.email?.toLowerCase() || '';
   const isSuperAdmin = SUPER_ADMIN_EMAILS.includes(userEmail);
+
+  if (user && recoveryUserId === user.id) {
+    return (
+      <ThemeProvider>
+        <LanguageProvider>
+          <div className="bg-[var(--background-dark)] min-h-screen">
+            <Suspense fallback={<PageSpinner />}>
+              <ResetPassword email={user.email || ''} onDone={finishPasswordRecovery} />
+            </Suspense>
+          </div>
+        </LanguageProvider>
+      </ThemeProvider>
+    );
+  }
 
   return (
     <ThemeProvider>
