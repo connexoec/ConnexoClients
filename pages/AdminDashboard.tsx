@@ -59,6 +59,7 @@ const ContactsTab = React.lazy(() => import('../components/ContactsTab').then(m 
 import { TestimonialFormModal } from '../components/TestimonialFormModal';
 import { OnboardingTour, type TourStep } from '../components/OnboardingTour';
 import { useOnboarding } from '../hooks/useOnboarding';
+import { MobileNav, splitNav, useCompactNav } from '../components/MobileNav';
 import type { UserLink, Testimonial } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { supabase } from '../src/lib/supabase';
@@ -1026,6 +1027,13 @@ const AdminDashboard: React.FC<{ user: any }> = ({ user }) => {
         }
     }
 
+    // ─── Menú de teléfono ───────────────────────────────────────────────────
+    const compactNav = useCompactNav();
+    const navLayout = splitNav(profileData?.theme, tabs);
+    const hasMoreMenu = compactNav && navLayout.groups.length > 0;
+    const [isMoreOpen, setIsMoreOpen] = useState(false);
+    useEffect(() => { setIsMoreOpen(false); }, [activeTab, compactNav]);
+
     // ─── Tour guiado (onboarding interactivo) ───────────────────────────────
     // Los pasos de pestaña se derivan del array `tabs` que se acaba de armar,
     // así que heredan tal cual el plan-gating y el filtrado por plantilla: si
@@ -1033,13 +1041,23 @@ const AdminDashboard: React.FC<{ user: any }> = ({ user }) => {
     // La clave de memo es la lista de ids porque `tabs` se reconstruye en cada
     // render y como dependencia directa invalidaría el memo siempre.
     const tabIdsKey = tabs.map(tb => tb.id).join(',');
-    const tourSteps = React.useMemo<TourStep[]>(() => [
+    const tourSteps = React.useMemo<TourStep[]>(() => {
+        // Las clínicas tienen su propio texto donde el de restaurante habla de mesas.
+        const bodyKey = (id: string) =>
+            isClinic && (id === 'menu' || id === 'orders' || id === 'reservations') ? `tour_tab_${id}_clinic` : `tour_tab_${id}`;
+        const tabStep = (tb: (typeof tabs)[number], menu = false): TourStep =>
+            ({ anchor: `tab-${tb.id}`, titleKey: tb.nameKey, bodyKey: bodyKey(tb.id), menu });
+        // En teléfono se sigue el orden en que se ven: la barra, «Más» y lo de dentro.
+        const tabSteps = hasMoreMenu
+            ? [
+                ...navLayout.main.map(tb => tabStep(tb)),
+                { anchor: 'nav-more', titleKey: 'nav_more', bodyKey: 'tour_more_body' },
+                ...navLayout.rest.map(tb => tabStep(tb, true)),
+            ]
+            : tabs.map(tb => tabStep(tb));
+        return [
         { titleKey: 'tour_welcome_title', bodyKey: 'tour_welcome_body' },
-        ...tabs.map(tb => ({
-            anchor: `tab-${tb.id}`,
-            titleKey: tb.nameKey,
-            bodyKey: `tour_tab_${tb.id}`,
-        })),
+        ...tabSteps,
         { anchor: 'notifications', titleKey: 'tour_notifications_title', bodyKey: 'tour_notifications_body' },
         { anchor: 'qr', titleKey: 'dashboard_header_scan_qr', bodyKey: 'tour_qr_body' },
         { anchor: 'view-profile', titleKey: 'dashboard_header_view_profile', bodyKey: 'tour_view_profile_body' },
@@ -1048,12 +1066,21 @@ const AdminDashboard: React.FC<{ user: any }> = ({ user }) => {
         { anchor: 'logout', titleKey: 'dashboard_header_logout', bodyKey: 'tour_logout_body' },
         { anchor: 'help', titleKey: 'tour_help_title', bodyKey: 'tour_help_body' },
         { titleKey: 'tour_finish_title', bodyKey: 'tour_finish_body' },
+        ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    ], [tabIdsKey]);
+    }, [tabIdsKey, hasMoreMenu, profileData?.theme]);
+
+    // Aviso corto para quien ya había hecho el tour con el menú anterior.
+    const navNewsSteps = React.useMemo<TourStep[]>(() => [
+        { anchor: 'nav-bar', titleKey: 'tour_navnew_title', bodyKey: 'tour_navnew_body' },
+        { anchor: 'nav-more', titleKey: 'nav_more', bodyKey: 'tour_navnew_more_body' },
+        { anchor: 'nav-more-panel', titleKey: 'nav_more', bodyKey: 'tour_navnew_panel_body', menu: true },
+    ], []);
 
     // Debe quedar ANTES del retorno temprano de carga: un hook después de un
     // `return` condicional cambiaría el orden de hooks entre renders.
-    const tour = useOnboarding(user?.id, !isProfileLoading);
+    const tour = useOnboarding(user?.id, !isProfileLoading, hasMoreMenu);
+    const isNavNews = tour.mode === 'news';
 
     console.log('AdminDashboard - Rendering. ProfileData is null?', profileData === null);
 
@@ -1665,46 +1692,14 @@ const AdminDashboard: React.FC<{ user: any }> = ({ user }) => {
         </main>
 
         {/* Mobile Navigation */}
-        <nav
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-50 glass-panel border-t-0 shadow-[0_-8px_24px_rgba(0,0,0,0.8)]"
-          style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}
-        >
-          <div className="flex items-center justify-between w-full">
-            {tabs.map(tab => (
-              <button
-                key={tab.id}
-                data-tour={`tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 flex flex-col items-center justify-center py-2 h-[60px] relative transition-all duration-300 active:scale-95 ${
-                  activeTab === tab.id
-                    ? 'text-[var(--primary-orange)]'
-                    : 'text-white/40 hover:text-white/70'
-                }`}
-              >
-                {/* Active top indicator */}
-                {activeTab === tab.id && (
-                  <span className="absolute top-0 left-[20%] right-[20%] h-[3px] bg-[var(--primary-orange)] rounded-b-full shadow-[0_0_8px_var(--primary-orange)]" />
-                )}
-                
-                {/* Icon wrapper with animated floating transform */}
-                <div className={`text-xl transition-all duration-300 transform ${
-                  activeTab === tab.id ? '-translate-y-2.5 drop-shadow-md' : 'translate-y-0.5'
-                }`}>
-                  {tab.icon}
-                </div>
-                
-                {/* Animated label popping up beneath active tab */}
-                <span className={`text-[10px] font-bold font-sans tracking-wide absolute bottom-1.5 transition-all duration-300 ${
-                  activeTab === tab.id 
-                    ? 'opacity-100 translate-y-0' 
-                    : 'opacity-0 translate-y-3 pointer-events-none'
-                }`}>
-                  {t(tab.nameKey)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </nav>
+        <MobileNav
+          layout={navLayout}
+          activeTab={activeTab}
+          open={isMoreOpen}
+          onOpenChange={setIsMoreOpen}
+          onSelect={id => setActiveTab(id as Tab)}
+          onStartTour={tour.start}
+        />
 
         {/* Notification */}
         {notification && (
@@ -1717,9 +1712,11 @@ const AdminDashboard: React.FC<{ user: any }> = ({ user }) => {
 
         {/* Tour guiado del panel (automático la primera vez, luego a demanda) */}
         <OnboardingTour
-          isActive={tour.isActive}
-          steps={tourSteps}
+          isActive={tour.mode !== null && (!isNavNews || hasMoreMenu)}
+          steps={isNavNews ? navNewsSteps : tourSteps}
           onClose={tour.stop}
+          onMenuChange={setIsMoreOpen}
+          finishKey={isNavNews ? 'tour_got_it' : undefined}
         />
 
         {/* Modal del Formulario de Testimonios */}

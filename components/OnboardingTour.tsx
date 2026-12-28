@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -12,6 +12,7 @@ import { useLanguage } from '../contexts/LanguageContext';
  *    Si una pestaña no existe para ese cliente, tampoco existe su paso: el
  *    plan-gating no se duplica aquí, así que no puede desincronizarse.
  *  - No mueve al usuario de pestaña ni toca sus datos. Sólo resalta y explica.
+ *    Lo único que abre es el menú «Más» del teléfono, para señalar lo de dentro.
  *  - Se dibuja con createPortal sobre <body>: cualquier ancestro con
  *    `transform` o `filter` rompería el posicionamiento fijo del foco.
  *  - Nada puede sobresalir del viewport. En móvil los extremos de la barra
@@ -24,6 +25,8 @@ export interface TourStep {
     anchor?: string;
     titleKey: any;
     bodyKey: any;
+    /** El elemento está dentro del menú «Más»: hay que abrirlo para señalarlo. */
+    menu?: boolean;
 }
 
 interface OnboardingTourProps {
@@ -31,11 +34,23 @@ interface OnboardingTourProps {
     steps: TourStep[];
     /** Cierra el tour y lo marca como visto (terminado o saltado). */
     onClose: () => void;
+    /** Abre o cierra el menú «Más» según lo que pida el paso. */
+    onMenuChange?: (open: boolean) => void;
+    /** Texto del último botón. */
+    finishKey?: any;
+}
+
+interface Measure {
+    rect: DOMRect | null;
+    /** Borde superior del menú «Más», si el paso está dentro de él. */
+    panelTop: number | null;
 }
 
 const ACCENT = '#ff6b35';
 const GAP = 14;
 const PADDING = 7;
+/** Alto de tarjeta que se supone antes de haberla medido. */
+const CARD_GUESS = 250;
 /** Esquinas cortadas de la tarjeta: el detalle que da el aire de interfaz táctica. */
 const CLIP = 'polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px)';
 
@@ -69,10 +84,13 @@ const findTarget = (anchor?: string): HTMLElement | null => {
     }
 };
 
-export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isActive, steps, onClose }) => {
-    const { t } = useLanguage();
+export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isActive, steps, onClose, onMenuChange, finishKey }) => {
+    const { t, language } = useLanguage();
     const [index, setIndex] = useState(0);
-    const [rect, setRect] = useState<DOMRect | null>(null);
+    const [{ rect, panelTop }, setMeasure] = useState<Measure>({ rect: null, panelTop: null });
+    const [cardH, setCardH] = useState(0);
+    const cardRef = useRef<HTMLDivElement>(null);
+    const openedMenu = useRef(false);
     // Pasos realmente visibles en esta pantalla: algunos botones del encabezado
     // se ocultan en móvil, y no se explica lo que no se ve.
     const [visibleSteps, setVisibleSteps] = useState<TourStep[]>([]);
@@ -85,16 +103,21 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isActive, steps,
     useEffect(() => {
         if (!isActive) return;
         const compute = () => {
-            setVisibleSteps(steps.filter(s => !s.anchor || !!findTarget(s.anchor)));
+            // Lo que está dentro de «Más» aún no existe en el DOM: aparece al abrirlo.
+            setVisibleSteps(steps.filter(s => !s.anchor || s.menu || !!findTarget(s.anchor)));
         };
         compute();
         window.addEventListener('resize', compute);
         return () => window.removeEventListener('resize', compute);
     }, [isActive, steps]);
 
-    // Cada vez que se abre, empieza de cero.
+    // Al cerrar se vuelve al principio, para que la próxima vez empiece de cero
+    // sin asomar por un instante el paso en el que se quedó.
     useEffect(() => {
-        if (isActive) setIndex(0);
+        if (isActive) return;
+        setIndex(0);
+        setVisibleSteps([]);
+        setMeasure({ rect: null, panelTop: null });
     }, [isActive]);
 
     // Si la lista se acorta (giro de pantalla), el índice no puede quedar fuera.
@@ -102,30 +125,72 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isActive, steps,
         setIndex(i => (total > 0 ? Math.min(i, total - 1) : 0));
     }, [total]);
 
+    // ── Menú «Más» ───────────────────────────────────────────────────────────
+    const wantsMenu = isActive && !!step?.menu;
+    useLayoutEffect(() => {
+        if (wantsMenu) {
+            openedMenu.current = true;
+            onMenuChange?.(true);
+        } else if (isActive || openedMenu.current) {
+            openedMenu.current = false;
+            onMenuChange?.(false);
+        }
+    }, [isActive, wantsMenu, index, onMenuChange]);
+
     // ── Posición del foco ────────────────────────────────────────────────────
     useLayoutEffect(() => {
         if (!isActive || !step) return;
 
-        const update = () => {
+        const started = performance.now();
+        let scrolled = false;
+        let frame = 0;
+
+        const measure = () => {
             const el = findTarget(step.anchor);
-            setRect(el ? el.getBoundingClientRect() : null);
+            // Menú «Más», barra lateral: ambos tienen scroll propio.
+            if (el && !scrolled) {
+                scrolled = true;
+                el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+            }
+            // Mientras el elemento se está montando se conserva el foco anterior.
+            if (!el && step.anchor && performance.now() - started < 400) return;
+            const panel = step.menu ? document.querySelector('[data-tour="nav-more-panel"]') : null;
+            const next: Measure = {
+                rect: el ? el.getBoundingClientRect() : null,
+                panelTop: panel ? panel.getBoundingClientRect().top : null,
+            };
+            setMeasure(prev => {
+                const same = prev.panelTop === next.panelTop
+                    && prev.rect?.top === next.rect?.top && prev.rect?.left === next.rect?.left
+                    && prev.rect?.width === next.rect?.width && prev.rect?.height === next.rect?.height;
+                return same ? prev : next;
+            });
         };
 
-        const el = findTarget(step.anchor);
-        // La barra lateral tiene scroll propio cuando hay muchas pestañas.
-        el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-        update();
-        // Volvemos a medir cuando el desplazamiento suave ya terminó.
-        const settle = window.setTimeout(update, 340);
+        // El menú «Más» entra con una animación y el desplazamiento es suave:
+        // se sigue al elemento durante un momento en vez de medir una sola vez.
+        const follow = () => {
+            measure();
+            if (performance.now() - started < 700) frame = window.requestAnimationFrame(follow);
+        };
+        follow();
+        const settle = window.setTimeout(measure, 750);
 
-        window.addEventListener('resize', update);
-        window.addEventListener('scroll', update, true);
+        window.addEventListener('resize', measure);
+        window.addEventListener('scroll', measure, true);
         return () => {
+            window.cancelAnimationFrame(frame);
             window.clearTimeout(settle);
-            window.removeEventListener('resize', update);
-            window.removeEventListener('scroll', update, true);
+            window.removeEventListener('resize', measure);
+            window.removeEventListener('scroll', measure, true);
         };
     }, [isActive, step, index]);
+
+    // La tarjeta cambia de alto según el texto y el idioma: se mide para colocarla.
+    useLayoutEffect(() => {
+        const el = cardRef.current;
+        if (el && el.scrollHeight && el.scrollHeight !== cardH) setCardH(el.scrollHeight);
+    });
 
     // ── Navegación ───────────────────────────────────────────────────────────
     // `onClose` cambia el estado del panel, así que NO puede vivir dentro del
@@ -180,16 +245,27 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isActive, steps,
         cardStyle.transform = 'translate(-50%, -50%)';
         maxH = vh - 4 * GAP;
     } else {
+        const need = cardH || CARD_GUESS;
         const below = vh - (focus.y + focus.h) - 2 * GAP;
         const above = focus.y - 2 * GAP;
-        // Anclamos por `bottom` cuando va arriba: así no hace falta medir la
-        // altura de la tarjeta antes de pintarla.
-        if (below >= 200 || below >= above) {
+        const overPanel = panelTop === null ? 0 : panelTop - 2 * GAP;
+        // Anclamos por `bottom` cuando va arriba: así queda pegada al elemento.
+        if (panelTop !== null && overPanel >= need) {
+            // Sobre el menú «Más»: se ve entero mientras el foco lo recorre.
+            cardStyle.bottom = `${vh - panelTop + GAP}px`;
+            maxH = overPanel;
+        } else if (below >= need) {
             cardStyle.top = `${focus.y + focus.h + GAP}px`;
             maxH = below;
-        } else {
+        } else if (above >= need) {
             cardStyle.bottom = `${vh - focus.y + GAP}px`;
             maxH = above;
+        } else if (focus.y + focus.h / 2 > vh / 2) {
+            // No cabe junto al elemento (pantalla baja): al borde contrario,
+            // para que los botones de la tarjeta nunca queden escondidos.
+            cardStyle.top = `${GAP}px`;
+        } else {
+            cardStyle.bottom = `${GAP}px`;
         }
         const centered = focus.x + focus.w / 2 - cardW / 2;
         cardStyle.left = `${Math.max(GAP, Math.min(centered, vw - cardW - GAP))}px`;
@@ -317,7 +393,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isActive, steps,
                     background: `linear-gradient(150deg, ${ACCENT}cc 0%, ${ACCENT}33 40%, rgba(255,255,255,.07) 100%)`,
                     padding: '1px',
                 }}>
-                    <div style={{
+                    <div ref={cardRef} data-tour-card style={{
                         clipPath: CLIP,
                         background: 'linear-gradient(155deg, #1c1206 0%, #0d0703 55%, #120a04 100%)',
                         position: 'relative',
@@ -400,7 +476,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isActive, steps,
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
                                 {index > 0 && hudButton(t('tour_back'), goPrev, false)}
-                                {hudButton(isLast ? t('tour_finish') : t('tour_next'), goNext, true)}
+                                {hudButton(isLast ? t(finishKey ?? 'tour_finish') : t('tour_next'), goNext, true)}
                             </div>
                         </div>
                     </div>
