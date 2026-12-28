@@ -16,7 +16,7 @@ interface Props {
 export const PhotoStudioTab: React.FC<Props> = ({ user, showNotification }) => {
   const [view, setView] = useState<'equipo' | 'resumen'>('equipo');
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl mx-auto px-4 md:px-6 pb-32">
       <TabHeader icon={<FaCamera />} title="Estudio" subtitle="Tu equipo de fotógrafos y cómo va tu negocio. Exclusivo del plan ULTRA." />
       <Pills items={[['equipo', 'Equipo'], ['resumen', 'Resumen']]} value={view} onChange={setView} />
       {view === 'equipo' ? <TeamPanel user={user} showNotification={showNotification} /> : <InsightsPanel showNotification={showNotification} />}

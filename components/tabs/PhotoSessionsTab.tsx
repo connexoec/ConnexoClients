@@ -30,7 +30,7 @@ export const PhotoSessionsTab: React.FC<Props> = ({ user, profileData, setProfil
   const [view, setView] = useState<'agenda' | 'cotizaciones' | 'horario'>(isPro ? 'agenda' : 'cotizaciones');
   const items: ['agenda' | 'cotizaciones' | 'horario', string][] = isPro ? [['agenda', 'Agenda'], ['cotizaciones', 'Cotizaciones'], ['horario', 'Horario y fechas cerradas']] : [['cotizaciones', 'Cotizaciones'], ['horario', 'Horario']];
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl mx-auto px-4 md:px-6 pb-32">
       <TabHeader icon={<FaCalendarCheck />} title="Sesiones" subtitle="Reservas de tus clientes, solicitudes de cotización y los días en que atiendes." />
       <Pills items={items} value={view} onChange={setView} />
       {view === 'agenda' && isPro && <AgendaPanel user={user} profileData={profileData} showNotification={showNotification} />}

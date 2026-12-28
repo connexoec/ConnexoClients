@@ -123,7 +123,7 @@ export const PhotoPortfolioTab: React.FC<Props> = ({ user, showNotification, pla
   if (t.missingSql) return <MissingSqlNotice file="setup_photo.sql" accent={ACCENT} />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl mx-auto px-4 md:px-6 pb-32">
       <TabHeader icon={<FaCamera />} title="Portafolio" subtitle="Tus mejores series, ordenadas por tipo de sesión. Es lo primero que ve tu cliente."
         action={<button type="button" className={btnPrimary} style={{ background: ACCENT, color: ON_ACCENT }} onClick={openNew}><FaPlus /> Nueva serie</button>} />
       <CapNote count={t.rows.length} cap={cap} label={t.rows.length === 1 ? 'serie' : 'series'} />

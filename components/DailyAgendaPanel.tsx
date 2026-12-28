@@ -25,7 +25,7 @@ import {
 
 interface Props {
   accent: string;
-  /** Singular, tal como lo llama esa plantilla: "cita", "reserva", "visita". */
+  /** Singular, tal como lo llama esa plantilla: "cita", "reserva", "visita", "sesión". */
   noun: string;
   /** Nombre del negocio, para el mensaje que recibe el cliente. */
   businessName?: string | null;
@@ -34,6 +34,9 @@ interface Props {
   /** Tabla donde persistir la marca de recordatorio (opcional). */
   table?: string;
 }
+
+/** «cita» → «citas», pero «sesión» → «sesiones». */
+const plural = (noun: string) => (noun.endsWith('ión') ? `${noun.slice(0, -3)}iones` : `${noun}s`);
 
 const isMarked = (id: string, date: string): boolean => {
   try { return localStorage.getItem(remindedKey(id, date)) === '1'; } catch { return false; }
@@ -163,8 +166,8 @@ export const DailyAgendaPanel: React.FC<Props> = ({
           </div>
           <div className="text-[11px] text-white/45 mt-0.5">
             {agenda.today.length === 0
-              ? `Sin ${noun}s para hoy.`
-              : `${agenda.today.length} ${noun}${agenda.today.length === 1 ? '' : 's'}` +
+              ? `Sin ${plural(noun)} para hoy.`
+              : `${agenda.today.length} ${agenda.today.length === 1 ? noun : plural(noun)}` +
                 (pending > 0 ? ` · ${pending} sin recordar` : ' · todas avisadas')}
           </div>
         </div>
@@ -180,7 +183,7 @@ export const DailyAgendaPanel: React.FC<Props> = ({
         <div className="px-4 pb-4 space-y-3">
           {agenda.today.length === 0 ? (
             <div className="text-xs text-white/35 bg-black/20 border border-white/5 rounded-xl p-4 text-center">
-              No tienes {noun}s agendadas para hoy.
+              No tienes {plural(noun)} agendadas para hoy.
             </div>
           ) : (
             <List items={agenda.today} isToday />

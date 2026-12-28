@@ -327,7 +327,7 @@ export const GastroReservationsTab: React.FC<GastroReservationsTabProps> = ({
             {isClinic ? 'Citas y Agendamiento' : 'Reservas'}
           </h2>
           <p className="text-sm text-white/40 mt-1">
-            {isPetcare
+            {isClinic
               ? 'Gestiona las citas de tu clínica en tiempo real. Confirma solo las que tengan pago adelantado.'
               : 'Gestiona las reservas de mesa de tu restaurante en tiempo real.'}
           </p>
@@ -347,9 +347,9 @@ export const GastroReservationsTab: React.FC<GastroReservationsTabProps> = ({
       {/* Aviso si desactivado */}
       {!profileData?.reservationsEnabled && (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200/90">
-          {isPetcare
-            ? 'El agendamiento está <b>desactivado</b> en tu perfil público. Actívalo en <b>Configurar</b> para que tus clientes puedan agendar citas.'
-            : 'Las reservas están <b>desactivadas</b> en tu perfil público. Actívalas en <b>Configurar</b> para que tus clientes puedan reservar.'}
+          {isClinic
+            ? <>El agendamiento está <b>desactivado</b> en tu perfil público. Actívalo en <b>Configurar</b> para que tus clientes puedan agendar citas.</>
+            : <>Las reservas están <b>desactivadas</b> en tu perfil público. Actívalas en <b>Configurar</b> para que tus clientes puedan reservar.</>}
         </div>
       )}
 

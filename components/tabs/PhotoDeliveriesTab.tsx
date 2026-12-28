@@ -127,7 +127,7 @@ export const PhotoDeliveriesTab: React.FC<Props> = ({ user, profileData, showNot
   const favPhotos = (g: PhotoGallery) => (g.photos || []).filter(p => (g.favorites || []).includes(p.id));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl mx-auto px-4 md:px-6 pb-32">
       <TabHeader icon={<FaLock />} title="Entregas" subtitle="Galerías privadas para tus clientes: entran con código y clave, marcan sus favoritas y descargan."
         action={<button type="button" className={btnPrimary} style={{ background: ACCENT, color: ON_ACCENT }} onClick={openNew}><FaPlus /> Nueva galería</button>} />
       <div className="grid grid-cols-3 gap-3">

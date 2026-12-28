@@ -121,7 +121,7 @@ export const PhotoPackagesTab: React.FC<Props> = ({ user, profileData, setProfil
   const total = num(form.price) * (form.hourly ? Math.max(1, Math.round(num(form.min_hours, 1))) : 1);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl mx-auto px-4 md:px-6 pb-32">
       <TabHeader icon={<FaTags />} title="Paquetes" subtitle="Lo que ofreces, con precio, duración y qué incluye. Así tus clientes saben cuánto cuesta antes de escribirte."
         action={view === 'paquetes' ? <button type="button" className={btnPrimary} style={{ background: ACCENT, color: ON_ACCENT }} onClick={openNew}><FaPlus /> Nuevo paquete</button> : undefined} />
       <Pills items={[['paquetes', 'Paquetes'], ['cobros', 'Cobros del anticipo']]} value={view} onChange={setView} />
@@ -140,14 +140,14 @@ export const PhotoPackagesTab: React.FC<Props> = ({ user, profileData, setProfil
           ) : (
             <div className="space-y-3">
               {t.rows.map(p => (
-                <div key={p.id} className="rounded-2xl border p-3.5 flex items-center gap-3" style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)', opacity: p.is_active ? 1 : 0.55 }}>
+                <div key={p.id} className="rounded-2xl border p-3.5 flex flex-wrap sm:flex-nowrap items-center gap-3" style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)', opacity: p.is_active ? 1 : 0.55 }}>
                   {p.image_url ? <img src={p.image_url} alt="" className="w-16 h-16 rounded-lg object-cover shrink-0" /> : <div className="w-16 h-16 rounded-lg bg-white/5 flex items-center justify-center text-white/20 shrink-0"><FaTags /></div>}
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] uppercase tracking-widest font-bold" style={{ color: ACCENT }}>{KIND_LABEL[p.kind]} · {MODE_LABEL[p.mode]}{p.is_featured ? ' · POPULAR' : ''}</p>
                     <p className="text-white font-semibold truncate">{p.name}</p>
                     <p className="text-[11px] text-white/45">{p.price > 0 ? `${p.price_prefix ? p.price_prefix + ' ' : ''}${money(p.price)}${p.hourly ? ' / hora' : ''}` : 'Sin precio'} · {durationText(p)}{p.deposit_percent > 0 ? ` · anticipo ${p.deposit_percent} %` : ''}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto">
                     <button type="button" aria-label={p.is_featured ? 'Quitar popular' : 'Marcar popular'} onClick={() => patch(p, { is_featured: !p.is_featured })} className={iconBtn}>{p.is_featured ? <FaStar size={12} style={{ color: ACCENT }} /> : <FaRegStar size={12} />}</button>
                     <button type="button" aria-label={p.is_active ? 'Ocultar' : 'Mostrar'} onClick={() => patch(p, { is_active: !p.is_active })} className="text-white/50">{p.is_active ? <FaToggleOn size={22} style={{ color: ACCENT }} /> : <FaToggleOff size={22} />}</button>
                     <button type="button" aria-label="Subir" onClick={() => move(p, -1)} className={`${iconBtn} hidden sm:flex`}><FaArrowUp size={10} /></button>
