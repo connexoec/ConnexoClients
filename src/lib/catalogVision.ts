@@ -128,7 +128,11 @@ export const extractCatalogFromImages = async (
       return { products: [], error: msg };
     }
     if (data?.error && (!Array.isArray(data?.products) || data.products.length === 0)) {
-      return { products: [], error: data.error };
+      const busy = /high demand|overloaded/i.test(String(data.error));
+      return {
+        products: [],
+        error: busy ? 'El lector está saturado en este momento. Vuelve a intentarlo en un minuto.' : data.error,
+      };
     }
     return { products: Array.isArray(data?.products) ? data.products : [] };
   } catch (err: any) {
