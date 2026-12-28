@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FaCamera, FaChevronDown, FaTimes, FaCheckCircle, FaExclamationTriangle,
-  FaCrown, FaMagic, FaTrash, FaPlus, FaImage,
+  FaCrown, FaMagic, FaTrash, FaPlus, FaImage, FaFilePdf,
 } from 'react-icons/fa';
 import {
   fileToResizedImage, extractCatalogFromImages, normalizeExtracted, duplicateFlags,
-  cropRegionToBlob, downscaleImageBlob, type VisionImage, type VisionProduct,
+  cropRegionToBlob, downscaleImageBlob, isPdfFile, pdfToVisionInput, PDF_MAX_MB,
+  type VisionImage, type VisionProduct,
 } from '../../src/lib/catalogVision';
 import { mergeCatalog } from '../../src/lib/csvImport';
 import { supabase } from '../../src/lib/supabase';
@@ -21,13 +22,15 @@ interface PhotoCatalogImportProps {
   /** Dueño del perfil: define la carpeta de storage de las fotos recortadas. */
   userId: string;
   accent?: string;
+  /** Acepta además la carta en PDF (uno por análisis, sin recorte de fotos). */
+  allowPdf?: boolean;
 }
 
 interface PickedImage { id: string; file: File; url: string; }
 interface Crop { url: string; blob: Blob; }
 
 export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
-  products, onImport, showNotification, isUltra, userId, accent = '#00e5a0',
+  products, onImport, showNotification, isUltra, userId, accent = '#00e5a0', allowPdf = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [images, setImages] = useState<PickedImage[]>([]);
@@ -39,6 +42,7 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
   const [analyzed, setAnalyzed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const captureRef = useRef<HTMLInputElement>(null);
+  const hasPdf = images.some(i => isPdfFile(i.file));
 
   // Limpia las URLs de vista previa al desmontar (evita fugas de memoria).
   useEffect(() => () => { images.forEach(i => URL.revokeObjectURL(i.url)); }, [images]);
@@ -58,14 +62,22 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
   const addFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
     const chosen = Array.from(event.target.files ?? []);
     if (chosen.length === 0) return;
-    const next = chosen.slice(0, 5).map(file => ({
+    // Limpia el input usado para poder volver a elegir el mismo archivo.
+    event.target.value = '';
+    // Un PDF se analiza solo; las fotos, hasta 5 juntas.
+    const pdf = allowPdf ? chosen.find(isPdfFile) : undefined;
+    const picked = pdf ? [pdf] : chosen.filter(f => !isPdfFile(f)).slice(0, 5);
+    if (picked.length === 0) return;
+    const next = picked.map(file => ({
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       file,
       url: URL.createObjectURL(file),
     }));
-    setImages(prev => [...prev, ...next].slice(0, 5)); // tope de 5 páginas
-    // Limpia el input usado para poder volver a elegir el mismo archivo.
-    event.target.value = '';
+    setImages(prev => {
+      const keep = pdf ? [] : prev.filter(i => !isPdfFile(i.file));
+      prev.filter(i => !keep.includes(i)).forEach(i => URL.revokeObjectURL(i.url));
+      return [...keep, ...next].slice(0, 5); // tope de 5 páginas
+    });
   };
 
   const removeImage = (id: string) => {
@@ -82,7 +94,9 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
     try {
       const resized: VisionImage[] = [];
       for (const img of images) {
-        resized.push(await fileToResizedImage(img.file));
+        resized.push(isPdfFile(img.file)
+          ? await pdfToVisionInput(img.file)
+          : await fileToResizedImage(img.file));
       }
       const { products: raw, error } = await extractCatalogFromImages(resized);
       if (error) { showNotification(error, 'error'); return; }
@@ -95,7 +109,7 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
       for (const row of normalized) {
         const idx = row.imageIndex ?? 0;
         const src = images[idx];
-        if (!row.box || !src) continue;
+        if (!row.box || !src || isPdfFile(src.file)) continue;
         try {
           const blob = await cropRegionToBlob(src.file, row.box);
           newCrops[row.id] = { blob, url: URL.createObjectURL(blob) };
@@ -107,7 +121,9 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
       setExcluded(new Set());
       setAnalyzed(true);
       if (normalized.length === 0) {
-        showNotification('No se detectaron productos. Prueba con una foto más nítida y bien iluminada.', 'error');
+        showNotification(hasPdf
+          ? 'No se detectaron productos en el PDF. Revisa que la carta se lea bien.'
+          : 'No se detectaron productos. Prueba con una foto más nítida y bien iluminada.', 'error');
       } else {
         const withPhoto = Object.keys(newCrops).length;
         showNotification(
@@ -116,7 +132,7 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
         );
       }
     } catch (err: any) {
-      showNotification(`No se pudo analizar la imagen: ${err?.message ?? err}`, 'error');
+      showNotification(`No se pudo analizar ${hasPdf ? 'el PDF' : 'la imagen'}: ${err?.message ?? err}`, 'error');
     } finally {
       setAnalyzing(false);
     }
@@ -214,7 +230,7 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
 
       const { next, added } = mergeCatalog(products, withPhotos, 'append');
       await onImport(next);
-      let msg = `${added} producto(s) agregado(s) desde la foto`;
+      let msg = `${added} producto(s) agregado(s) desde ${hasPdf ? 'el PDF' : 'la foto'}`;
       if (photosUp > 0) msg += ` · ${photosUp} con imagen`;
       if (dupNames.length > 0) {
         const sample = dupNames.slice(0, 3).join(', ');
@@ -238,7 +254,7 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
       <button type="button" onClick={() => setOpen(v => !v)}
         className="w-full flex items-center justify-between gap-2 text-left">
         <h3 className="text-sm font-black uppercase tracking-widest flex items-center gap-2" style={{ color: accent }}>
-          <FaCamera size={13} /> Cargar desde una foto
+          <FaCamera size={13} /> {allowPdf ? 'Cargar desde una foto o PDF' : 'Cargar desde una foto'}
           {!isUltra && (
             <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 font-bold flex items-center gap-1">
               <FaCrown size={8} /> ULTRA
@@ -252,15 +268,17 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
         <div className="mt-4 space-y-4">
           {!isUltra ? (
             <div className="rounded-xl bg-black/25 border border-white/10 p-4 text-xs text-white/60 leading-relaxed">
-              Digitalizar el catálogo desde una foto está disponible en el <b className="text-white/85">plan ULTRA</b>,
+              Digitalizar el catálogo desde una foto{allowPdf ? ' o PDF' : ''} está disponible en el <b className="text-white/85">plan ULTRA</b>,
               junto con el catálogo ilimitado y la importación por archivo. En tu plan actual puedes cargar hasta
               25 productos desde el formulario de arriba.
             </div>
           ) : (
             <>
               <p className="text-xs text-white/50 leading-relaxed">
-                Foto de tu <b className="text-white/75">carta, menú o folleto</b> → creamos los productos con
-                categoría, nombre, precio, descripción y foto. Revisa antes de agregar; los duplicados se ignoran.
+                {allowPdf ? 'Foto o PDF de tu ' : 'Foto de tu '}
+                <b className="text-white/75">carta, menú o folleto</b> → creamos los productos con
+                categoría, nombre, precio, descripción{allowPdf ? '. Las fotos de los platos se recortan solo de imágenes, no de un PDF' : ' y foto'}.
+                Revisa antes de agregar; los duplicados se ignoran.
               </p>
 
               {/* Selector de imágenes: cámara O archivos/galería (PC, teléfono, tablet) */}
@@ -275,20 +293,28 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
                   <label className="flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-black/30 border border-dashed border-white/15 cursor-pointer hover:border-white/30 transition-all">
                     <FaImage size={14} style={{ color: accent }} />
                     <span className="text-xs text-white/60">Subir archivo</span>
-                    <input ref={fileRef} type="file" accept="image/*"
+                    <input ref={fileRef} type="file" accept={allowPdf ? 'image/*,application/pdf,.pdf' : 'image/*'}
                       multiple onChange={addFiles} className="hidden" />
                   </label>
                 </div>
                 <p className="text-[10px] text-white/30 -mt-1">
-                  «Subir archivo» sirve para fotos, capturas o imágenes guardadas en tu PC, teléfono o tablet (hasta 5).
+                  «Subir archivo» sirve para fotos, capturas o imágenes guardadas en tu PC, teléfono o tablet (hasta 5)
+                  {allowPdf ? `, o un PDF de hasta ${PDF_MAX_MB} MB` : ''}.
                 </p>
 
                 {images.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {images.map(img => (
                       <div key={img.id} className="relative">
-                        <img src={img.url} alt="página"
-                          className="w-20 h-20 rounded-xl object-cover border border-white/10" />
+                        {isPdfFile(img.file) ? (
+                          <div className="w-44 h-20 rounded-xl border border-white/10 bg-black/30 px-3 flex items-center gap-2">
+                            <FaFilePdf size={22} className="shrink-0" style={{ color: accent }} />
+                            <span className="text-[10px] text-white/60 break-all line-clamp-3">{img.file.name}</span>
+                          </div>
+                        ) : (
+                          <img src={img.url} alt="página"
+                            className="w-20 h-20 rounded-xl object-cover border border-white/10" />
+                        )}
                         <button type="button" onClick={() => removeImage(img.id)}
                           className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center shadow-lg">
                           <FaTimes size={9} />
@@ -304,7 +330,9 @@ export const PhotoCatalogImport: React.FC<PhotoCatalogImportProps> = ({
                       className="px-5 py-2.5 rounded-xl text-black text-xs font-black uppercase tracking-wider transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                       style={{ backgroundColor: accent }}>
                       <FaMagic size={11} />
-                      {analyzing ? 'Leyendo la imagen…' : `Analizar ${images.length} foto(s)`}
+                      {analyzing
+                        ? (hasPdf ? 'Leyendo el PDF…' : 'Leyendo la imagen…')
+                        : (hasPdf ? 'Analizar PDF' : `Analizar ${images.length} foto(s)`)}
                     </button>
                   </>
                 )}

@@ -1,6 +1,6 @@
 // Supabase Edge Function: extractCatalog
-// Lee la foto de una carta física, un menú impreso o un folleto de servicios y
-// extrae los productos de forma estructurada usando Google Gemini (visión).
+// Lee la foto (o el PDF) de una carta física, un menú impreso o un folleto de
+// servicios y extrae los productos de forma estructurada usando Google Gemini (visión).
 //
 // Se usa Gemini porque tiene una capa gratuita de verdad (sin tarjeta) y visión
 // suficiente para leer menús. El contrato de entrada/salida es IDÉNTICO al que
@@ -28,7 +28,9 @@ const corsHeaders = {
 // (el modelo que Google recomienda para cuentas nuevas). Sobreescribible con GEMINI_MODEL.
 const DEFAULT_MODEL = "gemini-3.6-flash";
 
-const ALLOWED_MEDIA = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const ALLOWED_MEDIA = new Set([
+  "image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf",
+]);
 
 interface VisionImage {
   data: string;       // base64 sin prefijo
@@ -55,6 +57,8 @@ Deno.serve(async (req: Request) => {
     if (valid.length === 0) {
       throw new Error("No se recibió ninguna imagen para analizar.");
     }
+
+    const hasPdf = valid.some((file) => file.mediaType === "application/pdf");
 
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     if (!apiKey) throw new Error("Falta el secreto GEMINI_API_KEY en el proyecto.");
@@ -83,7 +87,11 @@ Deno.serve(async (req: Request) => {
       "- Respeta el idioma original del texto de la imagen.\n" +
       "- Si un producto tiene varios tamaños/precios, crea una entrada por variante e " +
       'indícalo en el nombre (ej. "Pizza Margarita (Grande)").\n' +
-      "- Ignora encabezados, teléfonos, direcciones, horarios y textos que no sean productos.\n\n" +
+      "- Ignora encabezados, teléfonos, direcciones, horarios y textos que no sean productos.\n" +
+      (hasPdf
+        ? '- El archivo es un PDF: recorre TODAS sus páginas, usa "imageIndex": 0 y "box": null.\n'
+        : "") +
+      "\n" +
       'Responde ÚNICAMENTE con JSON válido con esta forma exacta: ' +
       '{"products":[{"name":"","category":"","price":"","description":"","imageIndex":0,"box":null}]}';
 
@@ -101,7 +109,7 @@ Deno.serve(async (req: Request) => {
           contents: [{ parts }],
           generationConfig: {
             temperature: 0,
-            maxOutputTokens: 8192,
+            maxOutputTokens: hasPdf ? 32768 : 8192,
             responseMimeType: "application/json",
           },
         }),
@@ -125,6 +133,10 @@ Deno.serve(async (req: Request) => {
       products = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.products) ? parsed.products : []);
     } catch {
       products = [];
+    }
+
+    if (products.length === 0 && data?.candidates?.[0]?.finishReason === "MAX_TOKENS") {
+      throw new Error("La carta es demasiado larga para leerla de una vez. Súbela por partes.");
     }
 
     // Valida el recuadro: 4 números finitos, acotados a 0..1000 y con área real.

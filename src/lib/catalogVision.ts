@@ -90,6 +90,28 @@ export const fileToResizedImage = (
     reader.readAsDataURL(file);
   });
 
+export const PDF_MAX_MB = 8;
+
+export const isPdfFile = (file: File): boolean =>
+  file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+/** El PDF viaja tal cual (no se puede reescalar en canvas como una foto). */
+export const pdfToVisionInput = (file: File): Promise<VisionImage> =>
+  new Promise((resolve, reject) => {
+    if (file.size > PDF_MAX_MB * 1024 * 1024) {
+      reject(new Error(`El PDF pesa ${(file.size / 1024 / 1024).toFixed(1)} MB; el máximo es ${PDF_MAX_MB} MB.`));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+    reader.onload = () => {
+      const base64 = String(reader.result ?? '').split(',')[1] ?? '';
+      if (!base64) { reject(new Error('El PDF está vacío.')); return; }
+      resolve({ data: base64, mediaType: 'application/pdf' });
+    };
+    reader.readAsDataURL(file);
+  });
+
 /** Invoca la Edge Function de visión. Nunca lanza: devuelve error como texto. */
 export const extractCatalogFromImages = async (
   images: VisionImage[],

@@ -10,6 +10,7 @@ import {
 } from 'react-icons/fa';
 import { ProductSubscriptionField } from '../ProductSubscriptionField';
 import { BulkProductImport } from './BulkProductImport';
+import { PhotoCatalogImport } from './PhotoCatalogImport';
 import {
   useDebouncedValue, matchesQuery, CLINIC_CATEGORY_PRESETS,
   MEDICAL_CATEGORY_PRESETS, GASTRO_CATEGORY_PRESETS,
@@ -539,6 +540,19 @@ export const GastroMenuTab: React.FC<GastroMenuTabProps> = ({
           </button>
         </div>
       </div>
+
+      {/* ── CARGA DESDE FOTO O PDF (solo restaurante, ULTRA) ──── */}
+      {!isClinic && (
+        <PhotoCatalogImport
+          products={products}
+          onImport={persistProducts}
+          showNotification={showNotification}
+          isUltra={isUltra}
+          userId={user?.id}
+          accent="#ff6b35"
+          allowPdf
+        />
+      )}
 
       {/* ── IMPORTACIÓN MASIVA (ULTRA) ────────────────────────── */}
       <BulkProductImport
