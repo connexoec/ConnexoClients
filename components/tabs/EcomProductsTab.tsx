@@ -15,6 +15,7 @@ import {
 
 const MAX_PRODUCT_IMAGES = 4;
 import { ProductSubscriptionField } from '../ProductSubscriptionField';
+import { PaymentGatewaysPanel } from '../PaymentGatewaysPanel';
 import { cleanSubscription } from '../../src/lib/memberPlans';
 
 const ECOM_CATEGORIES = [
@@ -220,8 +221,11 @@ export const EcomProductsTab: React.FC<Props> = ({ user, profileData, setProfile
     setGwConfig(prev => ({ ...prev, [key]: { ...(prev[key] as any), [field]: value } }));
   };
 
+  // En Artista la configuración la guarda PaymentGatewaysPanel: se cuenta lo ya guardado.
+  const isStage = profileData?.theme === 'stage';
+  const gwCounted: PaymentGatewaysConfig = isStage ? (profileData?.payment_gateways ?? {}) : gwConfig;
   const gwActiveCount = (['directLink', 'payphone', 'bankTransfer', 'whatsapp'] as GwKey[])
-    .filter(k => (gwConfig[k] as any)?.enabled).length;
+    .filter(k => (gwCounted[k] as any)?.enabled).length;
 
   const handleSaveGateways = async () => {
     setSavingGateways(true);
@@ -685,7 +689,15 @@ export const EcomProductsTab: React.FC<Props> = ({ user, profileData, setProfile
           <span className="text-white/30">{showGateways ? <FaChevronUp size={12} /> : <FaChevronDown size={12} />}</span>
         </button>
 
-        {showGateways && (
+        {isStage ? (
+          <div className={showGateways ? 'px-4 pb-4 space-y-3 border-t border-white/5 pt-3' : 'hidden'}>
+            <p className="text-xs text-white/50 leading-relaxed">
+              Activa los métodos de pago que quieras ofrecer. Tus fans verán únicamente los activos al abrir un producto de tu tienda.
+            </p>
+            <PaymentGatewaysPanel bare userId={user.id} profileData={profileData} setProfileData={setProfileData}
+              showNotification={showNotification} accent="#00e5a0" onAccent="#000000" />
+          </div>
+        ) : showGateways && (
           <div className="px-4 pb-4 space-y-3 border-t border-white/5 pt-3">
             <p className="text-xs text-white/50 leading-relaxed">
               Activa los métodos de pago que quieras ofrecer. El cliente verá únicamente los activos al finalizar su pedido.

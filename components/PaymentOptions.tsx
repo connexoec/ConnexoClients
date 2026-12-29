@@ -31,6 +31,23 @@ interface Props {
 const normalize = (raw: any): PaymentGatewaysConfig => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {});
 const safeUrl = (u?: string) => { try { const p = new URL(String(u)); return p.protocol === 'https:' || p.protocol === 'http:' ? p : null; } catch { return null; } };
 
+/** Formas de cobro que el dueño tiene encendidas y completas. */
+const activeMethods = (profile: any, ownerId?: string | null) => {
+  const gw = normalize(profile?.payment_gateways);
+  return {
+    gw,
+    link: gw.directLink?.enabled ? safeUrl(gw.directLink.url) : null,
+    phoneOn: !!gw.payphone?.enabled && !!ownerId,
+    bank: gw.bankTransfer?.enabled && (gw.bankTransfer.accountNumber || '').trim() ? gw.bankTransfer : null,
+    waOn: gw.whatsapp?.enabled && waDigits(gw.whatsapp.phone) ? gw.whatsapp : null,
+  };
+};
+
+export const hasPaymentMethod = (profile: any, ownerId?: string | null) => {
+  const m = activeMethods(profile, ownerId);
+  return !!(m.link || m.phoneOn || m.bank || m.waOn);
+};
+
 export const PaymentOptions: React.FC<Props> = ({ profile, ownerId, amount, reference, concept, title = 'Paga ahora', customer, isMobilePreview }) => {
   const k = useKit();
   const [busy, setBusy] = useState(false);
@@ -38,11 +55,7 @@ export const PaymentOptions: React.FC<Props> = ({ profile, ownerId, amount, refe
   const [copied, setCopied] = useState(false);
 
   if (!(amount > 0)) return null;
-  const gw = normalize(profile?.payment_gateways);
-  const link = gw.directLink?.enabled ? safeUrl(gw.directLink.url) : null;
-  const phoneOn = !!gw.payphone?.enabled && !!ownerId;
-  const bank = gw.bankTransfer?.enabled && (gw.bankTransfer.accountNumber || '').trim() ? gw.bankTransfer : null;
-  const waOn = gw.whatsapp?.enabled && waDigits(gw.whatsapp.phone) ? gw.whatsapp : null;
+  const { gw, link, phoneOn, bank, waOn } = activeMethods(profile, ownerId);
   const anyMethod = !!(link || phoneOn || bank || waOn);
   const waNumber = waDigits(waOn?.phone) || waDigits(profile?.whatsapp);
   if (!anyMethod && !waNumber) return null;

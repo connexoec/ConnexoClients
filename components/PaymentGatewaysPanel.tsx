@@ -5,9 +5,9 @@ import type { PaymentGatewaysConfig } from '../types';
 import { Field, adminInput, isMissingSql } from './AdminKit';
 
 /**
- * Pasarelas de pago de Gimnasio y Hotel: las MISMAS cuatro modalidades que ya
- * tienen e-commerce, gastronomía y barbería (enlace de pago, PayPhone,
- * transferencia bancaria y WhatsApp), todas opcionales.
+ * Pasarelas de pago compartidas por varias plantillas: las MISMAS cuatro
+ * modalidades que ya tienen e-commerce, gastronomía y barbería (enlace de pago,
+ * PayPhone, transferencia bancaria y WhatsApp), todas opcionales.
  *
  * ⚠️ Separación de datos (por qué hay dos destinos al guardar):
  *  - profiles.payment_gateways → SOLO lo que el visitante debe ver. La columna
@@ -25,6 +25,8 @@ interface Props {
   accent: string;
   onAccent: string;
   titleFont?: string;
+  /** Sin marco ni encabezado, para meterlo dentro de una sección que ya tiene los suyos. */
+  bare?: boolean;
 }
 
 type GwKey = 'directLink' | 'payphone' | 'bankTransfer' | 'whatsapp';
@@ -32,7 +34,7 @@ type GwKey = 'directLink' | 'payphone' | 'bankTransfer' | 'whatsapp';
 const normalize = (raw: any): PaymentGatewaysConfig => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {});
 const isHttp = (u?: string) => { try { const p = new URL(String(u)); return p.protocol === 'https:' || p.protocol === 'http:'; } catch { return false; } };
 
-export const PaymentGatewaysPanel: React.FC<Props> = ({ userId, profileData, setProfileData, showNotification, accent, onAccent, titleFont }) => {
+export const PaymentGatewaysPanel: React.FC<Props> = ({ userId, profileData, setProfileData, showNotification, accent, onAccent, titleFont, bare }) => {
   const saved = useMemo(() => normalize(profileData?.payment_gateways), [profileData?.payment_gateways]);
   const [cfg, setCfg] = useState<PaymentGatewaysConfig>(saved);
   const [token, setToken] = useState('');
@@ -94,14 +96,16 @@ export const PaymentGatewaysPanel: React.FC<Props> = ({ userId, profileData, set
   const activeCount = (['directLink', 'payphone', 'bankTransfer', 'whatsapp'] as GwKey[]).filter(on).length;
 
   return (
-    <div className="rounded-2xl border p-5 space-y-4" style={{ background: `${accent}0a`, borderColor: `${accent}2b` }}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-black uppercase tracking-widest text-white flex items-center gap-2" style={titleFont ? { fontFamily: titleFont } : undefined}>💳 Pasarelas de pago</p>
-          <p className="text-[12px] text-white/45 mt-1">Opcional. Activa las formas de cobro que quieras ofrecer: tus clientes las verán justo al reservar o inscribirse.</p>
+    <div className={bare ? 'space-y-3' : 'rounded-2xl border p-5 space-y-4'} style={bare ? undefined : { background: `${accent}0a`, borderColor: `${accent}2b` }}>
+      {!bare && (
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-black uppercase tracking-widest text-white flex items-center gap-2" style={titleFont ? { fontFamily: titleFont } : undefined}>💳 Pasarelas de pago</p>
+            <p className="text-[12px] text-white/45 mt-1">Opcional. Activa las formas de cobro que quieras ofrecer: tus clientes las verán justo al reservar o inscribirse.</p>
+          </div>
+          <span className="text-[10px] font-black uppercase tracking-widest rounded-full px-2.5 py-1 shrink-0" style={{ background: `${accent}26`, color: accent }}>{activeCount} activa{activeCount === 1 ? '' : 's'}</span>
         </div>
-        <span className="text-[10px] font-black uppercase tracking-widest rounded-full px-2.5 py-1 shrink-0" style={{ background: `${accent}26`, color: accent }}>{activeCount} activa{activeCount === 1 ? '' : 's'}</span>
-      </div>
+      )}
 
       {card('directLink', <FaLink />, 'Enlace de pago', 'Un botón que lleva a tu página de cobro (banco, Datafast, etc.).', <>
         <Field label="Texto del botón"><input className={adminInput} value={cfg.directLink?.name ?? ''} onChange={e => set('directLink', 'name', e.target.value)} placeholder="Pagar con tarjeta" /></Field>

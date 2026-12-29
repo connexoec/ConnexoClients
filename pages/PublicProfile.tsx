@@ -20,6 +20,7 @@ const ProfilePetcareTemplate = React.lazy(() => import('../components/ProfilePet
 const ProfileMedicalTemplate = React.lazy(() => import('../components/ProfileMedicalTemplate').then(m => ({ default: m.ProfileMedicalTemplate })));
 const ProfileEcomTemplate = React.lazy(() => import('../components/ProfileEcomTemplate').then(m => ({ default: m.ProfileEcomTemplate })));
 const ProfileStageTemplate = React.lazy(() => import('../components/ProfileStageTemplate').then(m => ({ default: m.ProfileStageTemplate })));
+const StageMerchModal = React.lazy(() => import('../components/StageMerchModal'));
 const ProfileRealtyTemplate = React.lazy(() => import('../components/ProfileRealtyTemplate').then(m => ({ default: m.ProfileRealtyTemplate })));
 const ProfileSublimaTemplate = React.lazy(() => import('../components/ProfileSublimaTemplate').then(m => ({ default: m.ProfileSublimaTemplate })));
 const ProfileGymTemplate = React.lazy(() => import('../components/ProfileGymTemplate').then(m => ({ default: m.ProfileGymTemplate })));
@@ -2083,44 +2084,9 @@ const PublicProfile: React.FC = () => {
 
         {/* Modal Detalle de Producto (Merch) */}
         {selectedProduct && (
-          <div
-            className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm"
-            onClick={() => setSelectedProduct(null)}
-          >
-            <div
-              className="bg-gray-900 w-full max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl relative max-h-[85vh] sm:max-h-[90vh] flex flex-col overflow-hidden border border-white/10"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button onClick={() => setSelectedProduct(null)} className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center">
-                <FaTimes />
-              </button>
-              {selectedProduct.imageURL && (
-                <img src={selectedProduct.imageURL} alt={selectedProduct.name} className="w-full h-64 object-cover" />
-              )}
-              <div className="p-6 overflow-y-auto">
-                <h3 className="text-2xl font-black text-white">{selectedProduct.name}</h3>
-                {selectedProduct.price && <p className="text-xl font-black text-cyan-400 mt-1">{selectedProduct.price}</p>}
-                {(selectedProduct.longDescription || selectedProduct.shortDescription) && (
-                  <p className="text-white/60 text-sm mt-3 whitespace-pre-wrap">{selectedProduct.longDescription || selectedProduct.shortDescription}</p>
-                )}
-                {profile?.whatsapp && (
-                  <a
-                    href={`https://wa.me/${profile.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Hola! Quiero comprar: ${selectedProduct.name}`)}`}
-                    target="_blank" rel="noopener noreferrer"
-                    className="mt-5 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-black uppercase tracking-wider bg-cyan-400 text-black"
-                  >
-                    Comprar por WhatsApp
-                  </a>
-                )}
-                {selectedProduct.linkURL && (
-                  <a href={selectedProduct.linkURL} target="_blank" rel="noopener noreferrer"
-                    className="mt-2 w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold border border-white/15 text-white">
-                    Ver más
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
+          <React.Suspense fallback={null}>
+            <StageMerchModal key={selectedProduct.id} profile={profile} ownerId={userId} product={selectedProduct} onClose={() => setSelectedProduct(null)} />
+          </React.Suspense>
         )}
       </div>
     );
