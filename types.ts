@@ -1351,7 +1351,7 @@ export interface Profile {
   tableCount?: number;
   paymentLink?: string;
   stampsReward?: string;
-  deliveryFee?: number; // Costo de domicilio (ecom); 0 = gratis
+  delivery_fee?: number; // Costo de domicilio (ecom, columna profiles.delivery_fee); 0 = gratis
   paymentGateways?: PaymentGateway[]; // pasarelas de pago configuradas (ecom)
   // Formulario de citas personalizado de ESTE perfil ecom (columna
   // profiles.ecom_booking_form jsonb). Vacío/ausente = solo los campos base.

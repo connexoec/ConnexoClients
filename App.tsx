@@ -4,6 +4,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { supabase } from './src/lib/supabase';
 import { useRecoveryUserId, useRecoverySettling, finishPasswordRecovery } from './src/lib/passwordRecovery';
+import PayphoneReturn from './components/PayphoneReturn';
 
 // Code-splitting por ruta: cada página se descarga solo cuando se visita
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -155,7 +156,7 @@ function App() {
               <Route path="/admin" element={<SuperAdmin />} />
 
               {/* Perfiles públicos de clientes */}
-              <Route path="/:username" element={<PublicProfile />} />
+              <Route path="/:username" element={<><PublicProfile /><PayphoneReturn /></>} />
 
               {/* ⚠️ Rutas de varios segmentos. Hacen falta por dos motivos:
                   1) Hay perfiles cuyo nombre de usuario contiene una BARRA
@@ -166,7 +167,7 @@ function App() {
                      completa, así que ahora sí lo encuentra.
                   2) Cualquier otra dirección equivocada deja de ser una página
                      en blanco y muestra el aviso de "perfil no encontrado". */}
-              <Route path="/:username/*" element={<PublicProfile />} />
+              <Route path="/:username/*" element={<><PublicProfile /><PayphoneReturn /></>} />
             </Routes>
             </Suspense>
           </BrowserRouter>

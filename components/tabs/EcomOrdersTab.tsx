@@ -445,6 +445,12 @@ export const EcomOrdersTab: React.FC<EcomOrdersTabProps> = ({ user }) => {
                       <span className="text-white/50 font-mono text-xs">{item.price}</span>
                     </div>
                   ))}
+                  {Number(order.delivery_fee) > 0 && (
+                    <div className="flex justify-between items-center text-xs text-white/50">
+                      <span>Envío a domicilio</span>
+                      <span className="font-mono">${Number(order.delivery_fee).toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="border-t border-white/5 pt-2 flex justify-between items-center">
                     <span className="text-[10px] text-white/30 uppercase tracking-widest">Total</span>
                     <span className="text-white font-black font-mono">

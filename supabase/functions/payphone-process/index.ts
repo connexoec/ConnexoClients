@@ -1,5 +1,5 @@
 // Supabase Edge Function: payphone-process
-// Inicia un cobro con PayPhone (Ecuador) para barbería, gimnasio y hotel.
+// Inicia y confirma cobros con PayPhone (Ecuador) para las plantillas que lo ofrecen.
 //
 // Despliegue (una sola vez):
 //   1. supabase login
@@ -19,6 +19,11 @@
 //   supabase.functions.invoke('payphone-process', {
 //     body: { profile_id, amount, orderId, reference, customer, responseUrl, cancellationUrl }
 //   })
+// y, al volver de PayPhone (que añade ?id=…&clientTransactionId=… a responseUrl):
+//   supabase.functions.invoke('payphone-process', {
+//     body: { action: 'confirm', profile_id, id, clientTxId }
+//   })
+// PayPhone exige esa confirmación en los 5 minutos siguientes al pago.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -29,6 +34,7 @@ const corsHeaders = {
 };
 
 const PAYPHONE_PREPARE_URL = "https://pay.payphonetodoesposible.com/api/button/Prepare";
+const PAYPHONE_CONFIRM_URL = "https://pay.payphonetodoesposible.com/api/button/V2/Confirm";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -39,11 +45,63 @@ const json = (body: unknown, status = 200) =>
 /** PayPhone maneja los montos en centavos enteros. */
 const toCents = (n: number) => Math.round(n * 100);
 
+/** Credenciales del negocio: `payment_secrets` primero; `barber_payment_secrets` para la barbería. */
+const readCredentials = async (admin: any, profileId: string) => {
+  for (const table of ["payment_secrets", "barber_payment_secrets"]) {
+    const { data: secrets } = await admin
+      .from(table)
+      .select("payphone_token, payphone_client_id")
+      .eq("profile_id", profileId)
+      .maybeSingle();
+    if (secrets?.payphone_token && secrets?.payphone_client_id) {
+      return { token: secrets.payphone_token as string, storeId: secrets.payphone_client_id as string };
+    }
+  }
+  return null;
+};
+
+/** Confirma el cobro cuando el cliente vuelve de PayPhone. */
+const confirmPayment = async (admin: any, profileId: string, id: unknown, clientTxId: unknown) => {
+  const transactionId = Number(id);
+  if (!Number.isInteger(transactionId) || transactionId <= 0 || !clientTxId) {
+    return json({ error: "Faltan datos de la transacción." }, 400);
+  }
+
+  const credentials = await readCredentials(admin, profileId);
+  if (!credentials) return json({ error: "El negocio no ha terminado de configurar PayPhone." }, 400);
+
+  const resp = await fetch(PAYPHONE_CONFIRM_URL, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      Authorization: `Bearer ${credentials.token}`,
+    },
+    body: JSON.stringify({ id: transactionId, clientTxId: String(clientTxId) }),
+  });
+  const data = await resp.json().catch(() => null);
+
+  if (!resp.ok || !data) {
+    console.error("PayPhone Confirm falló", resp.status, JSON.stringify(data));
+    return json({ error: "No pudimos confirmar el pago." }, 502);
+  }
+
+  // Al navegador solo vuelve el resultado; los datos del pagador se quedan aquí.
+  return json({
+    approved: Number(data.statusCode) === 3,
+    status: data.transactionStatus ?? null,
+    amount: Number.isFinite(Number(data.amount)) ? Number(data.amount) / 100 : null,
+    transactionId: data.transactionId ?? transactionId,
+  });
+};
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
     const {
+      action,
+      id,
+      clientTxId,
       profile_id,
       amount,
       orderId,
@@ -55,8 +113,9 @@ Deno.serve(async (req: Request) => {
 
     if (!profile_id) return json({ error: "Falta profile_id." }, 400);
 
+    const isConfirm = action === "confirm";
     const numericAmount = Number(amount);
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    if (!isConfirm && (!Number.isFinite(numericAmount) || numericAmount <= 0)) {
       return json({ error: "El monto no es válido." }, 400);
     }
 
@@ -70,6 +129,8 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    if (isConfirm) return await confirmPayment(admin, profile_id, id, clientTxId);
 
     // 1) El dueño debe tener PayPhone activado en su config pública.
     //    Barbería guarda su config en `barber_gateways`; gimnasio y hotel, en
@@ -89,25 +150,12 @@ Deno.serve(async (req: Request) => {
       return json({ error: "PayPhone no está habilitado para este negocio." }, 400);
     }
 
-    // 2) Credenciales: solo del lado servidor. `payment_secrets` (gimnasio/hotel)
-    //    primero; `barber_payment_secrets` como respaldo para la barbería.
-    let token: string | undefined;
-    let storeId: string | undefined;
-    for (const table of ["payment_secrets", "barber_payment_secrets"]) {
-      const { data: secrets } = await admin
-        .from(table)
-        .select("payphone_token, payphone_client_id")
-        .eq("profile_id", profile_id)
-        .maybeSingle();
-      if (secrets?.payphone_token && secrets?.payphone_client_id) {
-        token = secrets.payphone_token;
-        storeId = secrets.payphone_client_id;
-        break;
-      }
-    }
-    if (!token || !storeId) {
+    // 2) Credenciales: solo del lado servidor.
+    const credentials = await readCredentials(admin, profile_id);
+    if (!credentials) {
       return json({ error: "El negocio no ha terminado de configurar PayPhone." }, 400);
     }
+    const { token, storeId } = credentials;
 
     // 3) Preparar el cobro. El total debe cuadrar:
     //    amount = amountWithoutTax + amountWithTax + tax + service + tip.
@@ -126,7 +174,7 @@ Deno.serve(async (req: Request) => {
       currency: "USD",
       clientTransactionId,
       storeId,
-      reference: reference || `Pago ${profile.displayName || "Connexo"}`,
+      reference: String(reference || `Pago ${profile.displayName || "Connexo"}`).slice(0, 100),
       responseUrl: responseUrl || origin || undefined,
       cancellationUrl: cancellationUrl || origin || undefined,
       email: customer?.email || undefined,

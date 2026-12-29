@@ -2,6 +2,7 @@ import { profileStyleLayer } from '../src/lib/profileStyleLayer';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { MemberPlanBadge } from './MemberPlanCard';
 import { supabase } from '../src/lib/supabase';
+import { startPayphonePayment } from '../src/lib/payphone';
 import { QRCodeCanvas } from 'qrcode.react';
 import { ProfileExtraSections } from './ProfileExtraSections';
 import FullCatalogView from './FullCatalogView';
@@ -171,23 +172,13 @@ export const ProfileGastroTemplate: React.FC<ProfileGastroTemplateProps> = ({
   const [payphoneMsg, setPayphoneMsg] = useState<string | null>(null);
   const [copiedAcc, setCopiedAcc] = useState(false);
 
-  // PayPhone: invoca la Edge Function del comercio con el monto del pedido
-  const handlePayphone = async (amount: number, reference: string, customer: string) => {
-    if (payphoneBusy) return;
+  // PayPhone: cobra el total del pedido (la función lee las credenciales en el servidor)
+  const handlePayphone = async (amount: number, code: string) => {
+    if (payphoneBusy || !sellerId) return;
     setPayphoneBusy(true);
     setPayphoneMsg(null);
     try {
-      const { data, error } = await supabase.functions.invoke('payphone_charge', {
-        body: {
-          token: gwCfg.payphone?.token ?? null,
-          storeId: gwCfg.payphone?.storeId ?? null,
-          amount, reference, customer,
-        },
-      });
-      if (error) throw error;
-      const url = (data as any)?.url || (data as any)?.paymentUrl;
-      if (url) { window.open(url, '_blank'); return; }
-      throw new Error('sin_url');
+      await startPayphonePayment({ profileId: sellerId, amount, code, reference: `Pedido #${code}` });
     } catch {
       setPayphoneMsg('No se pudo iniciar el pago con PayPhone. Envía tu comprobante por WhatsApp o intenta otro método.');
     } finally {
@@ -1067,7 +1058,7 @@ export const ProfileGastroTemplate: React.FC<ProfileGastroTemplateProps> = ({
                   {/* PayPhone / Pasarela API */}
                   {gwCfg.payphone?.enabled && (
                     <div className="space-y-1">
-                      <button type="button" onClick={() => handlePayphone(amount, code, successOrder.customer_name || '')} disabled={payphoneBusy}
+                      <button type="button" onClick={() => handlePayphone(amount, code)} disabled={payphoneBusy}
                         className="w-full py-3.5 bg-[#ff6b35] hover:bg-[#e85a25] text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 disabled:opacity-50">
                         <FaMobileAlt size={13} /> {payphoneBusy ? 'Iniciando...' : 'Pagar con PayPhone'}
                       </button>

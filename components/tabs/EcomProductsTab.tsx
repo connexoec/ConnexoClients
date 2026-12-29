@@ -5,6 +5,7 @@ import { PhotoCatalogImport } from './PhotoCatalogImport';
 import { useDebouncedValue, matchesQuery } from '../../hooks/useCatalogSearch';
 import { downscaleImageBlob } from '../../src/lib/catalogVision';
 import { supabase } from '../../src/lib/supabase';
+import { usePayphoneGateways } from '../../src/lib/payphone';
 import type { Product, ProductExtra, ProductExtraOption, EcomPriceTier, PaymentGatewaysConfig } from '../../types';
 import {
   FaPlus, FaTrash, FaPen, FaImage, FaTimes, FaSave,
@@ -70,6 +71,7 @@ export const EcomProductsTab: React.FC<Props> = ({ user, profileData, setProfile
       : {}
   );
   const [savingGateways, setSavingGateways] = useState(false);
+  const payphone = usePayphoneGateways(user?.id, gwConfig);
 
   const openNew = () => { setEditing(null); setForm(emptyForm()); setIsOpen(true); };
   const openEdit = (p: EcomProduct) => {
@@ -230,9 +232,9 @@ export const EcomProductsTab: React.FC<Props> = ({ user, profileData, setProfile
   const handleSaveGateways = async () => {
     setSavingGateways(true);
     try {
-      const { error } = await supabase.from('profiles').update({ payment_gateways: gwConfig }).eq('id', user.id);
-      if (error) throw error;
-      setProfileData((prev: any) => ({ ...prev, payment_gateways: gwConfig }));
+      const publicConfig = await payphone.save(gwConfig);
+      setGwConfig(publicConfig);
+      setProfileData((prev: any) => ({ ...prev, payment_gateways: publicConfig }));
       showNotification('Pasarelas de pago guardadas', 'success');
     } catch (err: any) {
       showNotification(`Error: ${err?.message}`, 'error');
@@ -735,10 +737,11 @@ export const EcomProductsTab: React.FC<Props> = ({ user, profileData, setProfile
 
                   {card('payphone', <FaMobileAlt size={13} />, 'PayPhone / Pasarela API', 'Credenciales del comercio (token + Store ID)', (
                     <>
-                      <input className={inputCls} placeholder="Token del comercio"
-                        value={gwConfig.payphone?.token ?? ''} onChange={e => updateGw('payphone', 'token', e.target.value)} />
-                      <input className={inputCls} placeholder="Store ID"
-                        value={gwConfig.payphone?.storeId ?? ''} onChange={e => updateGw('payphone', 'storeId', e.target.value)} />
+                      <input type="password" autoComplete="off" className={inputCls} placeholder="Token del comercio"
+                        value={payphone.token} onChange={e => payphone.setToken(e.target.value)} />
+                      <input autoComplete="off" className={inputCls} placeholder="Store ID"
+                        value={payphone.storeId} onChange={e => payphone.setStoreId(e.target.value)} />
+                      <p className="text-[11px] text-white/40">🔒 El token se guarda aparte y no viaja al perfil público.</p>
                     </>
                   ))}
 

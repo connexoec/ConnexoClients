@@ -4,6 +4,7 @@ import { SubscriptionPricePicker } from './SubscriptionPricePicker';
 import { isSubscription, defaultPeriod, tierUnitPrice as subTierUnitPrice } from '../src/lib/memberPlans';
 import { MemberPlanBadge } from './MemberPlanCard';
 import { supabase } from '../src/lib/supabase';
+import { startPayphonePayment } from '../src/lib/payphone';
 import { ProfileExtraSections } from './ProfileExtraSections';
 import { ImageLightbox } from './ImageLightbox';
 import FullCatalogView from './FullCatalogView';
@@ -476,6 +477,12 @@ const EcomOrderTracker: React.FC<EcomOrderTrackerProps> = ({ sellerId, initialCo
                 </p>
               )}
               <p className="text-[10px] text-white/55 mt-1 font-mono tracking-widest">Pedido #{data.code}</p>
+              {Number(data.total_price) > 0 && (
+                <p className="text-xs text-white/70 mt-2">
+                  Total <span className="font-mono font-bold text-white">${Number(data.total_price).toFixed(2)}</span>
+                  {Number(data.delivery_fee) > 0 && ` · incluye envío $${Number(data.delivery_fee).toFixed(2)}`}
+                </p>
+              )}
             </div>
 
             {/* Pipeline */}
@@ -1089,7 +1096,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ items, profile, sellerId,
     return acc + (unitPrice + (i.extrasUnitPrice ?? 0)) * i.quantity;
   }, 0);
 
-  const deliveryFeeAmount = orderType === 'domicilio' && profile.deliveryFee ? Number(profile.deliveryFee) : 0;
+  const deliveryFeeAmount = orderType === 'domicilio' ? Math.max(Number(profile.delivery_fee) || 0, 0) : 0;
   const discountAmount = rawTotal * (memberDiscount / 100);
   const total = rawTotal - discountAmount + deliveryFeeAmount;
   const itemCount = items.reduce((a, i) => a + i.quantity, 0);
@@ -1202,25 +1209,13 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ items, profile, sellerId,
     return d.startsWith('0') ? '593' + d.slice(1) : d;
   };
 
-  // PayPhone: invoca la Edge Function del comercio con el monto total
+  // PayPhone: cobra el total del pedido (la función lee las credenciales en el servidor)
   const handlePayphone = async () => {
-    if (payphoneBusy) return;
+    if (payphoneBusy || !sellerId || !orderRef) return;
     setPayphoneBusy(true);
     setPayphoneMsg(null);
     try {
-      const { data, error } = await supabase.functions.invoke('payphone_charge', {
-        body: {
-          token: gwCfg.payphone?.token ?? null,
-          storeId: gwCfg.payphone?.storeId ?? null,
-          amount: total,
-          reference: orderRef,
-          customer: name,
-        },
-      });
-      if (error) throw error;
-      const url = (data as any)?.url || (data as any)?.paymentUrl;
-      if (url) { window.open(url, '_blank'); return; }
-      throw new Error('sin_url');
+      await startPayphonePayment({ profileId: sellerId, amount: Number(total.toFixed(2)), code: orderRef, reference: `Pedido #${orderRef}` });
     } catch {
       setPayphoneMsg('No se pudo iniciar el pago con PayPhone. Envía tu comprobante por WhatsApp o intenta otro método.');
     } finally {
