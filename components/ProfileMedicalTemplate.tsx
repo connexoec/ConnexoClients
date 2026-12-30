@@ -1,6 +1,7 @@
 import { profileStyleLayer } from '../src/lib/profileStyleLayer';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { MemberPlanBadge } from './MemberPlanCard';
+import { PatientHistory } from './PatientHistory';
 import { supabase } from '../src/lib/supabase';
 import { QRCodeCanvas } from 'qrcode.react';
 import { ProfileExtraSections } from './ProfileExtraSections';
@@ -958,57 +959,24 @@ const InvoiceModal: React.FC<{ restaurantId: string | null; code: string; isMobi
 // ════════════════════════════════════════════════════════════════════════
 const MembershipLookup: React.FC<{ restaurantId: string | null; isMobilePreview: boolean; clubName?: string; accent: string; stampsReward?: string; allowDownload?: boolean; clinicName?: string; onJoinClick: () => void; }> = ({ restaurantId, isMobilePreview, clubName = 'Club de Pacientes', accent, stampsReward, allowDownload = false, clinicName, onJoinClick }) => {
   const [identifier, setIdentifier] = useState(''); const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<any | null>(null); const [notFound, setNotFound] = useState(false);
-  const [medRecords, setMedRecords] = useState<any[]>([]); const [showMedHistory, setShowMedHistory] = useState(false);
-  const [pdfBusy, setPdfBusy] = useState(false);
-
-  const downloadHistoryPDF = async () => {
-    if (pdfBusy || medRecords.length === 0) return;
-    setPdfBusy(true);
-    try {
-      const { default: jsPDF } = await import('jspdf');
-      const autoTable = (await import('jspdf-autotable')).default;
-      const doc = new jsPDF();
-      doc.setFontSize(18); doc.setTextColor(20, 20, 20);
-      doc.text(clinicName || 'Historia Clínica', 14, 18);
-      doc.setFontSize(11); doc.setTextColor(120, 120, 120);
-      doc.text(`Paciente: ${result?.name || '-'}${result?.member_code ? ` · ${result.member_code}` : ''}`, 14, 25);
-      doc.text(`Generado: ${new Date().toLocaleString('es-EC')}`, 14, 31);
-      doc.setDrawColor(37, 99, 235); doc.setLineWidth(0.6); doc.line(14, 35, 196, 35);
-      autoTable(doc, {
-        startY: 42,
-        head: [['Fecha', 'Tipo', 'Diagnóstico', 'Tratamiento', 'Medicación', 'Próx. visita']],
-        body: medRecords.map((r: any) => [
-          r.record_date || '', r.record_type || '', r.diagnosis || '', r.treatment || '', r.medications || '', r.next_visit_date || '',
-        ]),
-        theme: 'striped',
-        headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: 'bold' },
-        styles: { fontSize: 8, cellPadding: 2.5, valign: 'top' },
-      });
-      doc.save(`historia-${(result?.member_code || 'paciente')}.pdf`);
-    } catch (e) { console.error('pdf error:', e); alert('No se pudo generar el PDF. Intenta de nuevo.'); }
-    finally { setPdfBusy(false); }
-  };
+  const [result, setResult] = useState<any | null>(null); const [notFound, setNotFound] = useState('');
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier.trim() || loading) return;
-    setNotFound(false); setResult(null); setMedRecords([]); setShowMedHistory(false);
+    setNotFound(''); setResult(null);
+    const missing = identifier.includes('@') || identifier.replace(/\D/g, '').length >= 7
+      ? 'El carnet se abre con tu código, no con el correo ni el teléfono. Pídelo en la clínica.'
+      : 'No encontramos ese código. Si no lo tienes a mano, pídelo en la clínica.';
     if (isMobilePreview) { setResult({ found: true, member_code: 'DEMO12', name: 'Cliente Demo', is_vip: true, discount_percent: 10, visits: 3 }); return; }
-    if (!restaurantId) { setNotFound(true); return; }
+    if (!restaurantId) { setNotFound(missing); return; }
     setLoading(true);
     try {
       const { data, error } = await supabase.rpc('get_gastro_member', { p_restaurant_id: restaurantId, p_identifier: identifier.trim() });
       if (error) throw error;
-      if (data && data.found) {
-        setResult(data);
-        // Intentar cargar historial médico (falla graciosamente si la tabla no existe aún)
-        try {
-          const { data: recs } = await supabase.rpc('get_medical_records', { p_restaurant_id: restaurantId, p_member_code: data.member_code });
-          if (Array.isArray(recs) && recs.length > 0) setMedRecords(recs);
-        } catch { /* tabla aún no creada — ignorar */ }
-      } else { setNotFound(true); }
-    } catch (err: any) { console.error('get_gastro_member error:', err); setNotFound(true); } finally { setLoading(false); }
+      if (data && data.found) setResult(data);
+      else setNotFound(data?.blocked ? 'Demasiados intentos. Vuelve a probar más tarde.' : missing);
+    } catch (err: any) { console.error('get_gastro_member error:', err); setNotFound(missing); } finally { setLoading(false); }
   };
 
   // Sellos: 6 casillas; cada visita = 1 sello; el 6to es el premio.
@@ -1048,39 +1016,10 @@ const MembershipLookup: React.FC<{ restaurantId: string | null; isMobilePreview:
         {Array.isArray(result.movements) && result.movements.length > 0 && (
           <div className="mt-3"><p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">Historial (carnet)</p><div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">{result.movements.map((m: any, i: number) => (<div key={i} className="flex items-center justify-between bg-black/30 border border-white/5 rounded-lg px-3 py-2"><div className="min-w-0"><span className="text-[11px] font-mono font-bold" style={{ color: accent }}>{m.code}</span><span className="text-[10px] text-gray-400 ml-2">{m.order_type === 'delivery' ? '🛵' : '🏥'} {new Date(m.created_at).toLocaleDateString('es-EC', { day: '2-digit', month: 'short' })}</span></div><div className="text-right shrink-0"><div className="text-xs font-bold text-white">${Number(m.total ?? 0).toFixed(2)}</div><div className="text-[9px] text-gray-400 capitalize">{m.status}</div></div></div>))}</div></div>
         )}
-        {/* Historial médico resumido */}
-        {medRecords.length > 0 && (
-          <div className="mt-3">
-            <button onClick={() => setShowMedHistory(s => !s)} className="w-full text-left text-[10px] font-black uppercase tracking-widest flex items-center justify-between py-1" style={{ color: `${accent}cc` }}>
-              <span>📋 Historial médico ({medRecords.length} registro{medRecords.length !== 1 ? 's' : ''})</span>
-              <span>{showMedHistory ? '▲' : '▼'}</span>
-            </button>
-            {showMedHistory && (
-              <div className="mt-2 space-y-2 max-h-64 overflow-y-auto pr-1">
-                {allowDownload && (
-                  <button onClick={downloadHistoryPDF} disabled={pdfBusy}
-                    className="w-full py-2.5 rounded-xl bg-[#2563eb]/15 border border-[#2563eb]/30 text-xs font-black uppercase tracking-wider disabled:opacity-50 transition flex items-center justify-center gap-2" style={{ color: accent }}>
-                    📄 {pdfBusy ? 'Generando...' : 'Descargar mi historia (PDF)'}
-                  </button>
-                )}
-                {medRecords.map((rec: any, i: number) => (
-                  <div key={rec.id ?? i} className="bg-black/40 border border-[#2563eb]/15 rounded-xl p-3 text-xs">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-black text-white/90">{rec.record_type}</span>
-                      <span className="text-gray-400 text-[10px]">{new Date(rec.record_date + 'T00:00:00').toLocaleDateString('es-EC', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
-                    </div>
-                    {rec.pet_name && <div className="text-[#2563eb]/80 text-[10px] mb-1">🩺 {rec.pet_name}</div>}
-                    {rec.diagnosis && <div className="text-white/75"><span className="text-gray-400 font-bold">Dx: </span>{rec.diagnosis}</div>}
-                    {rec.treatment && <div className="text-white/75"><span className="text-gray-400 font-bold">Tto: </span>{rec.treatment}</div>}
-                    {rec.medications && <div className="text-white/75"><span className="text-gray-400 font-bold">Med: </span>{rec.medications}</div>}
-                    {rec.next_visit_date && <div className="mt-1 text-amber-300 text-[10px] font-bold">📅 Próxima: {new Date(rec.next_visit_date + 'T00:00:00').toLocaleDateString('es-EC', { day: '2-digit', month: 'short', year: 'numeric' })}</div>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        <button onClick={() => { setResult(null); setIdentifier(''); setMedRecords([]); setShowMedHistory(false); }} className="mt-3 w-full py-2 text-[11px] text-gray-400 hover:text-gray-300 transition">Consultar otra membresía</button>
+        {/* Historial médico */}
+        <PatientHistory key={result.member_code} ownerId={restaurantId} memberCode={result.member_code} kind="medical" tone="#2563eb" accent={accent}
+          isMobilePreview={isMobilePreview} patientName={result.name} allowDownload={allowDownload} clinicName={clinicName} />
+        <button onClick={() => { setResult(null); setIdentifier(''); }} className="mt-3 w-full py-2 text-[11px] text-gray-400 hover:text-gray-300 transition">Consultar otra membresía</button>
       </div>
     );
   }
@@ -1092,12 +1031,12 @@ const MembershipLookup: React.FC<{ restaurantId: string | null; isMobilePreview:
         <div><div className="text-[10px] uppercase font-bold tracking-widest" style={{ color: accent }}>Expediente de Salud</div><h3 className="text-base font-bold text-white mt-0.5">Mi carnet de paciente</h3></div>
         <div className="px-2.5 py-1 rounded-lg bg-[#2563eb]/10 border border-[#2563eb]/20 text-[9px] font-black uppercase tracking-widest" style={{ color: accent }}>VIP</div>
       </div>
-      <p className="text-xs text-gray-400 mb-3 leading-relaxed">¿Ya eres miembro? Ingresa tu código, email o teléfono para ver tu carnet, tus puntos y beneficios.</p>
+      <p className="text-xs text-gray-400 mb-3 leading-relaxed">¿Ya eres miembro? Ingresa tu código para ver tu carnet, tus puntos y beneficios.</p>
       <form onSubmit={handleLookup} className="space-y-2.5">
-        <input type="text" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="Tu código, email o teléfono" className="w-full bg-black/40 border border-[#2563eb]/20 text-white text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-[#2563eb] placeholder-gray-600" />
+        <input type="text" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="Tu código de miembro" autoCapitalize="characters" autoComplete="off" className="w-full bg-black/40 border border-[#2563eb]/20 text-white text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-[#2563eb] placeholder-gray-600" />
         <button type="submit" disabled={loading || !identifier.trim()} style={{ backgroundColor: accent }} className="w-full py-3 rounded-xl text-white font-black text-xs uppercase tracking-wider disabled:opacity-50 transition-all active:scale-95 hover:brightness-110">{loading ? 'Buscando...' : 'Ver mi carnet'}</button>
       </form>
-      {notFound && (<div className="mt-3 text-center"><p className="text-[11px] text-gray-400 mb-2">No encontramos esa membresía.</p><button onClick={onJoinClick} className="text-[11px] font-black uppercase tracking-wider transition" style={{ color: accent }}>🩺 Afíliate al {clubName} →</button></div>)}
+      {notFound && (<div className="mt-3 text-center"><p className="text-[11px] text-gray-400 mb-2 leading-snug">{notFound}</p><button onClick={onJoinClick} className="text-[11px] font-black uppercase tracking-wider transition" style={{ color: accent }}>🩺 Afíliate al {clubName} →</button></div>)}
     </div>
   );
 };
@@ -1109,6 +1048,7 @@ const ClubPetModal: React.FC<{ restaurantId: string | null; isMobilePreview: boo
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [phone, setPhone] = useState('');
   const [petName, setPetName] = useState('');
   const [submitting, setSubmitting] = useState(false); const [done, setDone] = useState(false);
+  const [already, setAlready] = useState(false);
   const [member, setMember] = useState<{ member_code?: string; is_vip?: boolean; discount_percent?: number } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -1121,6 +1061,8 @@ const ClubPetModal: React.FC<{ restaurantId: string | null; isMobilePreview: boo
     try {
       const { data, error } = await supabase.rpc('join_gastro_club', { p_restaurant_id: restaurantId, p_name: petName.trim() ? `${name.trim()} (${petName.trim()})` : name.trim(), p_email: email.trim(), p_phone: phone.trim() || null });
       if (error) throw error;
+      if (data?.blocked) { setErrorMsg('Demasiados intentos. Vuelve a probar más tarde.'); return; }
+      if (data?.already) { setAlready(true); return; }
       setMember(data || null); setDone(true);
     } catch (err: any) { console.error('join_gastro_club error:', err); setErrorMsg(err?.message ? `No se pudo registrar: ${err.message}` : 'No se pudo registrar. Intenta de nuevo.'); } finally { setSubmitting(false); }
   };
@@ -1130,7 +1072,13 @@ const ClubPetModal: React.FC<{ restaurantId: string | null; isMobilePreview: boo
     <div className="fixed inset-0 z-[115] flex items-end sm:items-center justify-center p-4 bg-black/85 backdrop-blur-sm" onClick={onClose}>
       <div className="w-full max-w-sm bg-[#0b1b33] rounded-2xl border border-[#2563eb]/30 shadow-2xl p-6 relative" onClick={(e) => e.stopPropagation()} style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
         <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-white transition"><FaTimes size={16} /></button>
-        {done ? (
+        {already ? (
+          <div className="text-center py-4 space-y-3">
+            <div className="text-5xl">🔒</div><h3 className="text-lg font-black text-white">Ya estás registrado</h3>
+            <p className="text-sm text-gray-400">Esos datos ya tienen una ficha. Por tu privacidad no mostramos el código aquí: pídelo en la clínica.</p>
+            <button onClick={onClose} style={{ backgroundColor: accent }} className="w-full mt-2 py-3 rounded-xl text-white font-black text-xs uppercase tracking-wider transition-all hover:brightness-110">Cerrar</button>
+          </div>
+        ) : done ? (
           <div className="text-center py-4 space-y-3">
             <div className="text-5xl">🩺</div><h3 className="text-lg font-black text-white">¡Bienvenido al {clubName}!</h3>
             {member?.member_code && (<div className="my-2 p-4 rounded-xl bg-black/40 border border-[#2563eb]/30"><div className="text-[9px] uppercase font-bold tracking-widest text-gray-400 mb-1">Tu código de miembro</div><div className="text-3xl font-mono font-black tracking-[0.3em]" style={{ color: accent }}>{member.member_code}</div>{member.is_vip && <div className="mt-1 text-[10px] font-black uppercase tracking-widest" style={{ color: accent }}>⭐ Cliente VIP</div>}{member.discount_percent ? <div className="text-[11px] text-emerald-400 font-bold mt-0.5">{member.discount_percent}% de descuento</div> : null}</div>)}
@@ -1256,7 +1204,7 @@ const ReserveModal: React.FC<{
               <div className="rounded-xl border border-[#2563eb]/25 bg-[#2563eb]/5 p-3">
                 <label className="block text-[10px] font-black uppercase tracking-widest mb-1.5 flex items-center gap-1.5" style={{ color: accent }}><FaStar size={10} /> ¿Ya eres paciente? Ingresa tu código</label>
                 <div className="flex gap-2">
-                  <input value={memberCode} onChange={e => { setMemberCode(e.target.value); setMemberLookupInfo(null); }} placeholder="Código, email o teléfono" className={`${inp} flex-1 uppercase tracking-widest font-mono`} />
+                  <input value={memberCode} onChange={e => { setMemberCode(e.target.value); setMemberLookupInfo(null); }} placeholder="Tu código de miembro" className={`${inp} flex-1 uppercase tracking-widest font-mono`} />
                   <button type="button" onClick={lookupMember} disabled={!memberCode.trim() || memberLookupLoading} className="shrink-0 px-3.5 rounded-xl bg-[#2563eb]/15 border border-[#2563eb]/30 text-xs font-black uppercase disabled:opacity-40 transition" style={{ color: accent }}>{memberLookupLoading ? '...' : 'Autocompletar'}</button>
                 </div>
                 {memberLookupInfo?.found && (

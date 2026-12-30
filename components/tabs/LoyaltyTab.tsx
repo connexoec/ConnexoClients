@@ -104,7 +104,7 @@ export const LoyaltyTab: React.FC<{ user: any; isPetcare?: boolean; isMedical?: 
   const [adding, setAdding] = useState(false);
   const [newClient, setNewClient] = useState({ name: '', phone: '', email: '', notes: '' });
   const [alertMsg, setAlertMsg] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, { discount_percent: number; notes: string; benefits: string }>>({});
+  const [drafts, setDrafts] = useState<Record<string, { discount_percent: number; notes: string; benefits: string; phone: string; email: string }>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
   // Historia médica (solo petcare)
@@ -299,17 +299,20 @@ export const LoyaltyTab: React.FC<{ user: any; isPetcare?: boolean; isMedical?: 
   };
 
   const saveDraft = async (c: GastroClient) => {
-    const draft = drafts[c.id] ?? { discount_percent: c.discount_percent, notes: c.notes ?? '', benefits: c.benefits ?? '' };
+    const draft = drafts[c.id] ?? { discount_percent: c.discount_percent, notes: c.notes ?? '', benefits: c.benefits ?? '', phone: c.phone ?? '', email: c.email ?? '' };
+    // El contacto solo se edita en clínicas: el paciente lo usa para abrir su historia.
+    const contact = isClinic ? { phone: draft.phone.trim() || null, email: draft.email.trim().toLowerCase() || null } : {};
     setSavingId(c.id);
     try {
       const { error } = await supabase.from('gastro_clients').update({
         discount_percent: Math.max(0, Math.min(100, Number(draft.discount_percent) || 0)),
         notes: draft.notes.trim() || null,
         benefits: draft.benefits.trim() || null,
+        ...contact,
       }).eq('id', c.id);
       if (error) throw error;
       setClients(prev => prev.map(x => x.id === c.id
-        ? { ...x, discount_percent: Number(draft.discount_percent) || 0, notes: draft.notes, benefits: draft.benefits } : x));
+        ? { ...x, discount_percent: Number(draft.discount_percent) || 0, notes: draft.notes, benefits: draft.benefits, ...contact } : x));
       setDrafts(prev => { const n = { ...prev }; delete n[c.id]; return n; });
     } catch (err: any) { alert(`Error al guardar: ${err?.message ?? err}`); }
     finally { setSavingId(null); }
@@ -324,10 +327,10 @@ export const LoyaltyTab: React.FC<{ user: any; isPetcare?: boolean; isMedical?: 
     } catch (err: any) { alert(`Error al eliminar: ${err?.message ?? err}`); }
   };
 
-  const setDraft = (id: string, patch: Partial<{ discount_percent: number; notes: string; benefits: string }>, base: GastroClient) => {
+  const setDraft = (id: string, patch: Partial<{ discount_percent: number; notes: string; benefits: string; phone: string; email: string }>, base: GastroClient) => {
     setDrafts(prev => ({
       ...prev,
-      [id]: { discount_percent: base.discount_percent, notes: base.notes ?? '', benefits: base.benefits ?? '', ...prev[id], ...patch },
+      [id]: { discount_percent: base.discount_percent, notes: base.notes ?? '', benefits: base.benefits ?? '', phone: base.phone ?? '', email: base.email ?? '', ...prev[id], ...patch },
     }));
   };
 
@@ -434,7 +437,7 @@ export const LoyaltyTab: React.FC<{ user: any; isPetcare?: boolean; isMedical?: 
         <div className="space-y-3">
           {filtered.map(c => {
             const draft = drafts[c.id];
-            const dirty = !!draft && (draft.discount_percent !== c.discount_percent || (draft.notes ?? '') !== (c.notes ?? '') || (draft.benefits ?? '') !== (c.benefits ?? ''));
+            const dirty = !!draft && (draft.discount_percent !== c.discount_percent || (draft.notes ?? '') !== (c.notes ?? '') || (draft.benefits ?? '') !== (c.benefits ?? '') || (isClinic && (draft.phone !== (c.phone ?? '') || draft.email !== (c.email ?? ''))));
             // Extraer nombre de mascota del campo 'name' (guardado como "Propietario (Mascota)")
             const petName = (() => {
               if (!isClinic || !c.name) return null;
@@ -498,6 +501,25 @@ export const LoyaltyTab: React.FC<{ user: any; isPetcare?: boolean; isMedical?: 
                     </button>
                   </div>
                 </div>
+
+                {/* Contacto con el que el paciente abre su historia */}
+                {isClinic && c.member_code && (
+                  <div className="mt-3 pt-3 border-t border-white/5">
+                    <p className={`text-[10px] mb-1.5 ${c.phone || c.email ? 'text-white/40' : 'text-amber-300'}`}>
+                      {c.phone || c.email
+                        ? 'Para ver su historia se piden el código y este teléfono o correo.'
+                        : 'Sin teléfono ni correo no podrá ver su historia en línea.'}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input type="tel" aria-label="Teléfono" value={draft ? draft.phone : (c.phone ?? '')}
+                        onChange={e => setDraft(c.id, { phone: e.target.value }, c)} placeholder="Teléfono / WhatsApp"
+                        className="bg-black/30 border border-white/5 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-[#ff6b35]/40 placeholder-gray-600" />
+                      <input type="email" aria-label="Correo" value={draft ? draft.email : (c.email ?? '')}
+                        onChange={e => setDraft(c.id, { email: e.target.value }, c)} placeholder="Correo"
+                        className="bg-black/30 border border-white/5 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-[#ff6b35]/40 placeholder-gray-600" />
+                    </div>
+                  </div>
+                )}
 
                 {/* Descuento + notas */}
                 <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr_auto] gap-2 mt-3 pt-3 border-t border-white/5 items-center">
@@ -620,6 +642,7 @@ export const LoyaltyTab: React.FC<{ user: any; isPetcare?: boolean; isMedical?: 
                   <textarea value={newRecord.vet_notes || ''} onChange={e => setNewRecord(p => ({ ...p, vet_notes: e.target.value }))}
                     placeholder={L.vetNotes} rows={3}
                     className="w-full bg-black/40 border border-[#0ea5a4]/20 text-white text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-[#0ea5a4] placeholder-gray-600 resize-none" />
+                  <p className="text-[10px] text-gray-500 -mt-1">Estas notas son solo para ti: no salen en el perfil público.</p>
                   <button onClick={saveRecord} disabled={savingRecord || !newRecord.record_date || !newRecord.record_type}
                     className="w-full py-3 rounded-xl bg-[#0ea5a4] hover:bg-[#0c8a89] text-white font-black text-xs uppercase tracking-wider disabled:opacity-50 transition-all flex items-center justify-center gap-2">
                     <FaSave size={11} /> {savingRecord ? 'Guardando...' : 'Guardar registro'}
