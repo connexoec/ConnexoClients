@@ -77,6 +77,14 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ user, isPetcare = false, i
   const [liveStatus, setLiveStatus] = useState<'connecting' | 'live' | 'polling'>('connecting');
   const [timeDraft, setTimeDraft] = useState<Record<string, string>>({});
 
+  // En clínicas, mesa_number trae el nombre de quien retira; solo un número corto es un box.
+  const mesaLabel = (order: any, sep = ' ') => {
+    if (!isClinic) return `Mesa${sep}${order.mesa_number}`;
+    const value = String(order.mesa_number ?? '').trim();
+    if (/^\d{1,3}$/.test(value)) return `Box${sep}${value}`;
+    return value || 'Retiro en clínica';
+  };
+
   const knownIdsRef = useRef<Set<string>>(new Set());
   const paidNotifiedRef = useRef<Set<string>>(new Set());
   const initialisedRef = useRef(false);
@@ -98,7 +106,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ user, isPetcare = false, i
         if (fresh.length > 0) {
           const n = fresh[0];
           playAlertSound();
-          const where = n.order_type === 'mesa' ? `${isClinic ? 'Box' : 'Mesa'} ${n.mesa_number}` : n.order_type === 'delivery' ? 'Delivery' : 'Para Llevar';
+          const where = n.order_type === 'mesa' ? mesaLabel(n) : n.order_type === 'delivery' ? 'Delivery' : 'Para Llevar';
           setAlertMsg(`🔔 ${isClinic ? 'Nueva atención' : 'Nuevo pedido'} · ${where} · Código ${n.verification_code}`);
           setTimeout(() => setAlertMsg(null), 8000);
         }
@@ -316,7 +324,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ user, isPetcare = false, i
                       <span className="text-[10px] text-gray-500 uppercase tracking-wider font-bold">Logística</span>
                       <div className="text-sm font-bold text-white mt-1">
                         {order.order_type === 'mesa'
-                          ? `${isClinic ? 'Box' : 'Mesa'} #${order.mesa_number}`
+                          ? mesaLabel(order, ' #')
                           : order.order_type === 'delivery'
                             ? '🛵 Delivery'
                             : `Para Llevar${order.pickup_time ? ` · ${order.pickup_time}` : ''}`}
@@ -475,7 +483,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({ user, isPetcare = false, i
                       <span className="font-mono font-bold text-white text-sm tracking-wider">{order.verification_code}</span>
                       <span className="text-[10px] text-gray-500">·</span>
                       <span className="text-xs text-gray-400 font-bold">
-                        {order.order_type === 'mesa' ? `${isClinic ? 'Box' : 'Mesa'} ${order.mesa_number}` : order.order_type === 'delivery' ? 'Delivery' : 'Para Llevar'}
+                        {order.order_type === 'mesa' ? mesaLabel(order) : order.order_type === 'delivery' ? 'Delivery' : 'Para Llevar'}
                       </span>
                     </div>
                     <p className="text-[10px] text-gray-500 truncate mt-1">

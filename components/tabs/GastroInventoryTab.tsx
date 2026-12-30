@@ -10,6 +10,7 @@ import {
 interface GastroInventoryTabProps {
   user: any;
   showNotification: (message: string, type: 'success' | 'error') => void;
+  isClinic?: boolean;
 }
 
 const UNITS = ['unidad', 'g', 'kg', 'ml', 'l', 'oz', 'lb', 'porción', 'caja', 'paquete'];
@@ -36,7 +37,7 @@ const inputCls = "w-full bg-black/40 border border-[#ff6b35]/20 text-white text-
 const waLink = (phone?: string | null, msg = '') =>
   `https://wa.me/${String(phone || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
 
-export const GastroInventoryTab: React.FC<GastroInventoryTabProps> = ({ user, showNotification }) => {
+export const GastroInventoryTab: React.FC<GastroInventoryTabProps> = ({ user, showNotification, isClinic = false }) => {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [purchases, setPurchases] = useState<InventoryPurchase[]>([]);
   const [loading, setLoading] = useState(true);
@@ -115,7 +116,7 @@ export const GastroInventoryTab: React.FC<GastroInventoryTabProps> = ({ user, sh
   };
 
   const deleteItem = async (id: string) => {
-    if (!window.confirm('¿Eliminar este insumo del inventario? Los platos que lo usen quedarán sin ese ingrediente.')) return;
+    if (!window.confirm(`¿Eliminar este insumo del inventario? ${isClinic ? 'Los productos y servicios que lo usen quedarán sin ese insumo.' : 'Los platos que lo usen quedarán sin ese ingrediente.'}`)) return;
     try {
       const { error } = await supabase.from('gastro_inventory').delete().eq('id', id);
       if (error) throw error;
@@ -250,8 +251,8 @@ export const GastroInventoryTab: React.FC<GastroInventoryTabProps> = ({ user, sh
           <FaWarehouse className="text-[#ff6b35]" /> Inventario
         </h2>
         <p className="text-sm text-white/40 mt-1">
-          Controla tus insumos, proveedores y compras. Los platos con receta se descuentan solos al venderse y se marcan
-          <span className="text-[#ff6b35] font-bold"> agotados</span> cuando falta un ingrediente.
+          Controla tus insumos, proveedores y compras. {isClinic ? 'Los productos y servicios con insumos enlazados' : 'Los platos con receta'} se descuentan solos al venderse y se marcan
+          <span className="text-[#ff6b35] font-bold"> agotados</span> cuando falta un {isClinic ? 'insumo' : 'ingrediente'}.
         </p>
       </div>
 
@@ -276,7 +277,7 @@ export const GastroInventoryTab: React.FC<GastroInventoryTabProps> = ({ user, sh
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex items-start gap-3">
           <FaExclamationTriangle className="text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs text-amber-200/90">
-            <b>{lowStock.length} insumo(s) en stock bajo:</b> {lowStock.map(i => i.name).join(', ')}. Repón antes de que se agoten los platos.
+            <b>{lowStock.length} insumo(s) en stock bajo:</b> {lowStock.map(i => i.name).join(', ')}. Repón antes de que se agoten {isClinic ? 'tus productos y servicios' : 'los platos'}.
           </div>
         </div>
       )}
@@ -306,7 +307,7 @@ export const GastroInventoryTab: React.FC<GastroInventoryTabProps> = ({ user, sh
           {items.length === 0 ? (
             <div className="text-center py-14 text-white/30 bg-white/[0.02] rounded-2xl border border-white/5">
               <FaBoxes className="mx-auto text-3xl mb-3 opacity-40" />
-              <p className="text-sm">Aún no tienes insumos. Agrega tu primer ingrediente.</p>
+              <p className="text-sm">Aún no tienes insumos. Agrega tu primer {isClinic ? 'insumo' : 'ingrediente'}.</p>
             </div>
           ) : (
             <div className="space-y-2">

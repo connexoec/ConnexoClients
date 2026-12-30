@@ -744,7 +744,7 @@ export const GastroMenuTab: React.FC<GastroMenuTabProps> = ({
                   ) : recipe.length === 0 ? (
                     <p className="text-[11px] text-white/40">
                       Sin insumos enlazados — este {noun} siempre estará disponible.
-                      Agrega ingredientes para que se descuenten al vender y se marque <span className="text-[#ff6b35]">agotado</span> si falta stock.
+                      Agrega {isClinic ? 'insumos' : 'ingredientes'} para que se descuenten al vender y se marque <span className="text-[#ff6b35]">agotado</span> si falta stock.
                     </p>
                   ) : (
                     <div className="space-y-2">

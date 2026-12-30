@@ -1547,6 +1547,7 @@ const AdminDashboard: React.FC<{ user: any }> = ({ user }) => {
                 <GastroInventoryTab
                     user={user}
                     showNotification={showNotification}
+                    isClinic={isClinic}
                 />
             )}
             {activeTab === 'ecom_orders' && (
