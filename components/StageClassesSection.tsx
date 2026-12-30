@@ -291,7 +291,7 @@ const BookingModal: React.FC<{
                     className="rounded-xl px-3 py-2.5 text-left border transition disabled:opacity-40"
                     style={date === d ? { background: accent, color: '#06060c', borderColor: accent } : { background: 'rgba(255,255,255,0.04)', color: '#fff', ...bd }}>
                     <p className="text-sm font-bold capitalize">{prettyDate(d, { weekday: 'short', day: 'numeric', month: 'short' })}</p>
-                    <p className="text-[10px] uppercase tracking-wider opacity-70">{full ? 'Llena' : l == null ? 'Cupo libre' : `${l} cupos`}</p>
+                    <p className="text-[10px] uppercase tracking-wider opacity-70">{full ? 'Llena' : l == null ? 'Cupo libre' : `${l} cupo${l === 1 ? '' : 's'}`}</p>
                   </button>
                 );
               })}
